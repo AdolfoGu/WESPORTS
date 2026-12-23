@@ -1,0 +1,46 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {cents,decimal,money}=require('../src/validators/money');
+const {registerSale,cancelSale,editInventory,createInventory,deleteInventory}=require('../src/services/sales');
+const {overview}=require('../src/services/dashboard');
+const {user,inventory,sales,newId}=require('../src/repositories');
+const enabled=process.env.WESPORTS_PG_TEST==='1';
+test('MXN en centavos: exactitud, cero, ausencia y límites',()=>{
+ assert.equal(cents('125.50'),12550);assert.equal(cents('0.01'),1);assert.equal(cents('0'),0);assert.equal(cents(''),null);assert.equal(cents(undefined),null);
+ assert.equal(cents('9999999.99'),999999999);
+ for(const v of ['-1','1.001','1e3','10000000','1,20',' 1',{},null,10])assert.throws(()=>cents(v),e=>e.status===400);
+ assert.equal(decimal(12550),'125.50');assert.equal(decimal(null),'');assert.equal(money(null),'Sin registrar');assert.equal(money(0),'$0.00 MXN');assert.equal(money(-155), '-$1.55 MXN');
+});
+test('Migración v3 a v4 preserva saldos, registra base una vez y no inventa precios',{skip:!enabled,timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t,{version:3});
+ const id=newId();await db.query('INSERT INTO inventory(id,codigo,descripcion,cantidad) VALUES($1,$2,$3,7)',[id,'MIG','Prueba']);
+ const fs=require('fs/promises'),path=require('path');const sql=await fs.readFile(path.join(__dirname,'../db/004-inventory-sales.sql'),'utf8');
+ await db.query(sql);await db.query(sql);await db.query(await fs.readFile(path.join(__dirname,'../db/005-product-metadata.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/006-classifications.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/007-product-variants.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/008-variant-inventory.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/009-product-gallery.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/010-product-lifecycle.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/011-stock-reservations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/012-order-reservations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/013-order-item-allocations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/014-order-ready.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/015-pos-payments.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/016-pos-discounts.sql'),'utf8'));await db();
+ const stock=await inventory.byId(id);assert.equal(stock.cantidad,7);assert.equal(stock.minStock,5);assert.equal(stock.priceCents,null);assert.equal(stock.costCents,null);
+ const r=(await db.query('SELECT kind,before_qty,after_qty FROM inventory_movements WHERE inventory_id=$1',[id])).rows;assert.deepEqual(r,[{kind:'baseline',before_qty:7,after_qty:7}]);
+});
+test('Precio histórico, mínimo, movimientos atómicos e idempotencia',{skip:!enabled,timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t);
+ const a=await user.create({name:'A',puesto:'CI',email:'advanced@example.test',password:'CI-password-123',role:'admin'});
+ const stock=await createInventory({userId:a.id,codigo:'ADV',descripcion:'Prueba',cantidad:8,minStock:'7',price:'125.50',cost:'70.00'});
+ const requestId=newId(),req={stockId:stock.id,userId:a.id,requestId,amount:'2',revision:'0'};
+ const first=await registerSale(req);assert.equal(first.sale.priceCents,12550);assert.equal(first.sale.costCents,7000);
+ assert.equal((await registerSale(req)).repeated,true);
+ assert.equal((await inventory.byId(stock.id)).cantidad,6);
+ await assert.rejects(registerSale({...req,requestId:newId()}),e=>e.status===409);
+ await editInventory({stockId:stock.id,userId:a.id,code:'ADV',description:'Prueba',amount:'9',revision:'1',price:'150',cost:'80',minStock:'10',reason:'Recepción de mercancía'});
+ assert.equal((await sales.byOwner(requestId,a.id)).priceCents,12550);assert.equal((await sales.byOwner(requestId,a.id)).costCents,7000);
+ let report=await overview(a.id,'7');
+ assert.deepEqual(report.finance,{priced:'1',complete:'1',revenue:'25100',margin:'11100'});assert.equal(report.inventory.low,'1');
+ assert.equal((await cancelSale({saleId:requestId,userId:a.id})).repeated,false);assert.equal((await cancelSale({saleId:requestId,userId:a.id})).repeated,true);
+ assert.equal((await inventory.byId(stock.id)).cantidad,11);
+ report=await overview(a.id,'7');assert.deepEqual(report.finance,{priced:'0',complete:'0',revenue:null,margin:null});
+ const logs=async()=>(await db.query('SELECT kind,before_qty,after_qty,actor_id,sale_id,reason FROM inventory_movements WHERE inventory_id=$1 ORDER BY id',[stock.id])).rows;
+ const history=await logs();assert.deepEqual(history.map(m=>[m.kind,m.before_qty,m.after_qty]),[['initial',0,8],['sale',8,6],['adjustment',6,9],['cancel',9,11]]);
+ assert.ok(history.every(m=>m.actor_id===a.id));assert.equal(history[1].sale_id,requestId);assert.equal(history[3].sale_id,requestId);assert.equal(history[2].reason,'Recepción de mercancía');
+ await assert.rejects(registerSale({stockId:stock.id,userId:newId(),requestId:newId(),amount:'1',revision:'3'}),e=>e.code==='23503');
+ assert.deepEqual(await logs(),history);assert.equal((await inventory.byId(stock.id)).cantidad,11);
+ await assert.rejects(deleteInventory(stock.id,a.id),e=>e.status===409);assert.deepEqual(await logs(),history);
+ const free=await createInventory({userId:a.id,codigo:'FREE',descripcion:'Prueba',cantidad:2,price:'0'});
+ await deleteInventory(free.id,a.id);assert.equal(await inventory.byId(free.id),null);
+ assert.deepEqual((await db.query('SELECT kind FROM inventory_movements WHERE inventory_id=$1 ORDER BY id',[free.id])).rows.map(m=>m.kind),['initial','deletion']);
+});

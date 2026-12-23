@@ -1,0 +1,46 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
+test('Migración 10 a 11 conserva saldo, precios, revisión e historial y es repetible',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t,{version:10});
+ const id='111111111111111111111111';
+ await db.query("INSERT INTO inventory(id,codigo,descripcion,cantidad,price_cents,cost_cents,stock_revision) VALUES($1,'LEGACY','Prueba',12,1500,900,3)",[id]);
+ const sql=await fs.readFile(path.join(__dirname,'../db/011-stock-reservations.sql'),'utf8');await db.query(sql);await db.query(sql);await db.query(await fs.readFile(path.join(__dirname,'../db/012-order-reservations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/013-order-item-allocations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/014-order-ready.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/015-pos-payments.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/016-pos-discounts.sql'),'utf8'));await db();
+ const {inventory}=require('../src/repositories'),stock=await inventory.byId(id);
+ assert.equal(stock.cantidad,12);assert.equal(stock.reservedQty,0);assert.equal(stock.availableQty,12);assert.equal(stock.priceCents,1500);assert.equal(stock.costCents,900);assert.equal(stock.stockRevision,3);
+ assert.equal((await db.query('SELECT count(*) AS n FROM inventory_reservation_events')).rows[0].n,0);
+ assert.equal((await db.query('SELECT count(*) AS n FROM inventory_movements')).rows[0].n,1);
+});
+test('Reserva y liberación trazables; ventas, edición, transferencia y baja protegidas',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t),{images,inventory,newId,user}=require('../src/repositories'),{registerSale,cancelSale,editInventory,deleteInventory,createInventory}=require('../src/services/sales'),variants=require('../src/repositories/variants'),{auditIntegrity}=require('../src/repositories/integrity');
+ const actor=(await user.create({name:'Test',puesto:'Test',email:'reserva@example.test',password:'test-password-123'})).id;
+ const p=await images.create({title:'RES',description:'Modelo',filename:'p.png',path:'/img/up/p.png',originalname:'p.png',mimetype:'image/png',size:0});
+ const variant=await variants.change(p.id,{action:'create',sku:'RES-M',size:'M'});
+ const stock=await inventory.create({codigo:'RES',descripcion:'Modelo',cantidad:10});
+ const edit=opts=>editInventory({stockId:stock.id,code:'RES',description:'Modelo',amount:'10',revision:'0',userId:actor,reason:'Apartado',...opts});
+ await assert.rejects(edit({reserved:'11'}),e=>e.status===409);
+ await assert.rejects(edit({reserved:'4',reason:''}),e=>e.status===400);
+ await edit({reserved:'7'});
+ let state=await inventory.byId(stock.id);assert.equal(state.cantidad,10);assert.equal(state.reservedQty,7);assert.equal(state.availableQty,3);assert.equal(state.stockRevision,1);
+ await assert.rejects(edit({reserved:'2'}),e=>e.status===409);
+ await assert.rejects(edit({amount:'6',reserved:'7',revision:'1'}),e=>e.status===409);
+ await assert.rejects(deleteInventory(stock.id,actor),e=>e.status===409);
+ await assert.rejects(db.query('UPDATE inventory SET cantidad=6 WHERE id=$1',[stock.id]),e=>e.code==='23514');
+ await assert.rejects(db.query('UPDATE inventory SET reserved_qty=8 WHERE id=$1',[stock.id]),e=>e.code==='23514');
+ await assert.rejects(createInventory({userId:actor,codigo:'RES',descripcion:'Variante',cantidad:4,variantId:variant.id,stockMode:'transfer'}),e=>e.status===409);
+ await assert.rejects(registerSale({stockId:stock.id,userId:actor,requestId:newId(),amount:'4',revision:'1'}),e=>e.status===409);
+ const requestId=newId();await registerSale({stockId:stock.id,userId:actor,requestId,amount:'3',revision:'1'});
+ state=await inventory.byId(stock.id);assert.equal(state.cantidad,7);assert.equal(state.availableQty,0);
+ const metrics=(await inventory.page({state:'all',stock:'reserved',size:12,page:1})).metrics;assert.equal(metrics.physical,'7');assert.equal(metrics.reserved,'7');assert.equal(metrics.available,'0');
+ await cancelSale({saleId:requestId,userId:actor});state=await inventory.byId(stock.id);assert.equal(state.cantidad,10);assert.equal(state.reservedQty,7);
+ await images.setArchived(p.id,true);
+ await assert.rejects(edit({reserved:'8',revision:'3'}),e=>e.status===409);
+ await edit({reserved:'0',revision:'3',reason:'Liberación'});
+ state=await inventory.byId(stock.id);assert.equal(state.availableQty,10);assert.equal(state.stockRevision,4);
+ const history=(await db.query('SELECT before_qty,after_qty,actor_id FROM inventory_reservation_events WHERE inventory_id=$1 ORDER BY id',[stock.id])).rows;
+ assert.deepEqual(history,[{before_qty:0,after_qty:7,actor_id:actor},{before_qty:7,after_qty:0,actor_id:actor}]);
+ assert.equal((await auditIntegrity()).critical,0);
+ await images.setArchived(p.id,false);
+ // Two concurrent requests cannot both use the same stock revision.
+ const race=await Promise.allSettled([edit({reserved:'4',revision:'4'}),edit({reserved:'5',revision:'4'})]);
+ assert.equal(race.filter(x=>x.status==='fulfilled').length,1);assert.equal(race.filter(x=>x.status==='rejected'&&x.reason.status===409).length,1);
+ assert.equal((await auditIntegrity()).critical,0);
+});

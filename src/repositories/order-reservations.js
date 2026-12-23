@@ -1,0 +1,13 @@
+const {row,rows}=require('./common');
+const fields='i.id,i.codigo,i.descripcion,i.cantidad,i.reserved_qty AS "reservedQty",i.cantidad-i.reserved_qty AS "availableQty",i.stock_revision AS "stockRevision",coalesce(r.qty,0) AS "linkedQty",p.id IS NOT NULL AND p.archived_at IS NULL AS active';
+const source=' FROM inventory i LEFT JOIN order_stock_reservations r ON r.inventory_id=i.id AND r.order_id=$1 LEFT JOIN product_variants v ON v.id=i.variant_id LEFT JOIN catalog p ON (p.id=v.product_id OR (i.variant_id IS NULL AND p.title=i.codigo))';
+const lockOrder=(c,id,userId)=>row('SELECT id FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,userId],c);
+const current=(c,order,stock)=>row('SELECT qty FROM order_stock_reservations WHERE order_id=$1 AND inventory_id=$2',[order,stock],c);
+const remove=(c,order,stock)=>c.query('DELETE FROM order_stock_reservations WHERE order_id=$1 AND inventory_id=$2',[order,stock]);
+const update=(c,order,stock,qty)=>c.query('UPDATE order_stock_reservations SET qty=$3 WHERE order_id=$1 AND inventory_id=$2',[order,stock,qty]);
+const create=(c,order,stock,qty)=>c.query('INSERT INTO order_stock_reservations(order_id,inventory_id,qty) VALUES($1,$2,$3)',[order,stock,qty]);
+const linkedQuantity=async(stock,c)=>Number((await row('SELECT coalesce(sum(qty),0)::text AS n FROM order_stock_reservations WHERE inventory_id=$1',[stock],c)).n);
+const list=(order,page)=>rows('SELECT '+fields+source+' WHERE r.qty IS NOT NULL ORDER BY i.codigo,i.id LIMIT 26 OFFSET $2',[order,(page-1)*25]);
+const search=(order,q)=>q?rows('SELECT '+fields+source+" WHERE (r.qty IS NOT NULL OR (p.id IS NOT NULL AND p.archived_at IS NULL AND i.cantidad>i.reserved_qty)) AND strpos(lower(concat_ws(' ',i.codigo,i.descripcion,p.title,v.barcode)),lower($2::text))>0 ORDER BY i.codigo,i.id LIMIT 25",[order,q]):Promise.resolve([]);
+const history=(order)=>rows('SELECT codigo,before_qty AS "beforeQty",after_qty AS "afterQty",occurred_at AS "occurredAt" FROM order_reservation_events WHERE order_id=$1 ORDER BY id DESC LIMIT 20',[order]);
+module.exports={lockOrder,current,remove,update,create,linkedQuantity,list,search,history};

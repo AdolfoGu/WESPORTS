@@ -1,0 +1,13 @@
+<div class="actions card-actions catalog-card-actions compact-actions">
+ <a class="button secondary icon-action" data-catalog-modal href="/image/<%= image._id %>" aria-label="Ver detalle" title="Ver detalle"><%- include('action-icon',{name:'eye'}) %></a>
+ <% if(can('catalog:write')&&!image.archivedAt){ %><a class="button secondary icon-action" data-catalog-modal href="/editarcatalogo/<%= image._id %>" aria-label="Editar" title="Editar"><%- include('action-icon',{name:'edit'}) %></a><% } %>
+ <a class="button secondary icon-action" href="/inventario?producto=<%= encodeURIComponent(image.title) %>" aria-label="Ver inventario" title="Ver inventario"><%- include('action-icon',{name:'warehouse'}) %></a>
+ <% if(can('catalog:write')){ %><details class="action-menu"><summary class="button secondary icon-action" aria-label="Más acciones" title="Más acciones"><%- include('action-icon',{name:'more'}) %></summary><div class="action-menu-panel">
+ <% if(!image.archivedAt){ %>
+ <a class="menu-action" data-catalog-modal href="/catalogo/variantes/<%= image._id %>"><%- include('action-icon',{name:'layers'}) %>Variantes (<%= image.variantCount ?? 0 %>)</a>
+ <a class="menu-action" data-catalog-modal href="/catalogo/galeria/<%= image._id %>"><%- include('action-icon',{name:'image'}) %>Imágenes (<%= 1+(image.galleryCount ?? 0) %>)</a>
+ <% } %>
+ <form method="post" action="/catalogo/estado/<%= image._id %>" data-confirm="<%= image.archivedAt?'¿Reactivar este producto?':'¿Archivar este producto? Se conservarán existencias e historial, pero no se permitirán nuevas ventas ni altas.' %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="operation" value="<%= image.archivedAt?'restore':'archive' %>"><button type="submit" class="menu-action"><%- include('action-icon',{name:'archive'}) %><%= image.archivedAt?'Reactivar':'Archivar' %></button></form>
+ <% if(!image.archivedAt){ %><hr><% if(image.hasInventory||image.variantCount>0||image.galleryCount>0){ %><button class="menu-action menu-danger" type="button" disabled aria-describedby="linked-<%= image._id %>"><%- include('action-icon',{name:'trash'}) %>Eliminar</button><small class="catalog-link-note" id="linked-<%= image._id %>"><%= image.hasInventory?"Vinculado al inventario":image.variantCount>0?"Tiene variantes asociadas":"Tiene imágenes adicionales" %></small><% }else{ %><form method="post" action="/image/<%= image._id %>/delete" data-confirm="¿Eliminar este producto?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="menu-action menu-danger" type="submit"><%- include('action-icon',{name:'trash'}) %>Eliminar</button></form><% } %><% } %>
+ </div></details><% } %>
+</div>

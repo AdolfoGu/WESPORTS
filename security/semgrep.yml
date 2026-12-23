@@ -1,0 +1,27 @@
+rules:
+  - id: wesports-eval
+    languages: [javascript]
+    message: Evitar evaluación dinámica de código.
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+  - id: wesports-shell
+    languages: [javascript]
+    message: No ejecutar comandos de shell desde el backend.
+    severity: ERROR
+    pattern-either:
+      - pattern: require('child_process').exec(...)
+      - pattern: require('node:child_process').exec(...)
+      - pattern: require('child_process').execSync(...)
+      - pattern: require('node:child_process').execSync(...)
+  - id: wesports-unsafe-sql-interpolation
+    languages: [javascript]
+    message: No interpolar valores en SQL mediante template literals; usar parámetros.
+    severity: ERROR
+    pattern-regex: '(?i)\.query\s*\(\s*\x60[^\x60]*(SELECT|INSERT|UPDATE|DELETE)[^\x60]*\$\{'
+  - id: wesports-insecure-tls
+    languages: [javascript]
+    message: No desactivar validación TLS.
+    severity: ERROR
+    pattern: "rejectUnauthorized: false"

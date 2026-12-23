@@ -1,0 +1,41 @@
+name: Auditoría de historial privado
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'modernizacion/consolidacion-v2']
+permissions:
+  contents: read
+jobs:
+  history:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Escanear referencias Git accesibles sin publicar hallazgos
+        shell: bash
+        run: |
+          docker pull ghcr.io/gitleaks/gitleaks:v8.30.1
+          out=$(mktemp -d)
+          trap 'rm -rf "$out"' EXIT
+          chmod 777 "$out"
+          set +e
+          docker run --rm --network none -v "$PWD:/path:ro" -v "$out:/out" ghcr.io/gitleaks/gitleaks:v8.30.1 git /path --log-opts="--all --full-history" --redact=100 --no-banner --ignore-gitleaks-allow --gitleaks-ignore-path /path/.gitleaksignore --report-format json --report-path /out/history.json --exit-code 17 > "$out/scan.log" 2>&1
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 17 ]; then echo 'Escaneo histórico no pudo completarse.'; exit 1; fi
+          python3 - "$out/history.json" "$code" <<'PY'
+          import json,sys,os
+          p,code=sys.argv[1],int(sys.argv[2])
+          findings=json.load(open(p)) if os.path.exists(p) else []
+          print('Hallazgos históricos potenciales:',len(findings))
+          if code==17:
+              print('::error::Puerta de publicación bloqueada: revisar y rotar credenciales; no publicar historial.')
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as s:s.write('**Publicación BLOQUEADA**: hallazgos históricos potenciales. No se incluyen ubicaciones ni valores.\n')
+              sys.exit(1)
+          else:
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as s:s.write('Sin coincidencias del escáner en referencias accesibles; no equivale a certificación de privacidad o derechos.\n')
+          PY

@@ -1,0 +1,27 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+test('Conciliación explícita: conserva saldos, invalida token, exige administrador y revierte bloqueos',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t),{images,inventory,newId}=require('../src/repositories'),{planReconciliation,reconcileSku}=require('../src/repositories/reconciliation'),{auditIntegrity}=require('../src/repositories/integrity');
+ const p=await images.create({title:'P',description:'Modelo',filename:'p.png',path:'/img/up/p.png',originalname:'p.png',mimetype:'image/png',size:0});
+ const v=newId();await db.query("INSERT INTO product_variants(id,product_id,sku,size_label) VALUES($1,$2,'P-M','M')",[v,p.id]);
+ const stock=await inventory.create({codigo:'P-M',descripcion:'Histórico',cantidad:7,priceCents:35000,costCents:20000,minStock:2});
+ const admin=newId(),reader=newId();
+ for(const [id,role] of [[admin,'admin'],[reader,'consulta']])await db.query("INSERT INTO users(id,name,puesto,email,password_hash,role) VALUES($1,'Test','Test',$2,'test',$3)",[id,role+'@example.test',role]);
+ const get=async()=> (await planReconciliation()).skuReview.find(x=>x.status==='candidate').examples[0];
+ const first=await get();assert.match(first.confirmationToken,/^[a-f0-9]{64}$/);assert.equal(first.costCents,undefined);
+ const request={stockId:stock.id,variantId:v,actorId:admin,token:first.confirmationToken,confirmation:'CONFIRMAR'};
+ await assert.rejects(reconcileSku({...request,actorId:reader}),e=>e.status===403);
+ await assert.rejects(reconcileSku({...request,confirmation:'NO'}),e=>e.status===400);
+ await db.query("UPDATE inventory SET price_cents=36000,stock_revision=stock_revision+1 WHERE id=$1",[stock.id]);
+ await assert.rejects(reconcileSku(request),e=>e.status===409);
+ const fresh=await get(),before=await inventory.byId(stock.id);
+ const result=await reconcileSku({...request,token:fresh.confirmationToken});
+ const after=await inventory.byId(stock.id);assert.equal(result.mode,'applied');assert.equal(after.variantId,v);assert.equal(after.cantidad,before.cantidad);assert.equal(after.priceCents,before.priceCents);assert.equal(after.costCents,before.costCents);assert.equal(after.minStock,before.minStock);assert.equal(after.stockRevision,before.stockRevision+1);
+ const movement=(await db.query("SELECT kind,before_qty,after_qty,actor_id,reason FROM inventory_movements WHERE inventory_id=$1 ORDER BY id DESC LIMIT 1",[stock.id])).rows[0];
+ assert.equal(movement.before_qty,7);assert.equal(movement.after_qty,7);assert.equal(movement.actor_id,admin);assert.match(movement.reason,/Conciliación SKU/);
+ assert.equal((await auditIntegrity()).critical,0);
+ await assert.rejects(reconcileSku({...request,token:fresh.confirmationToken}),e=>e.status===409);
+ assert.equal((await planReconciliation()).skuReview.find(x=>x.status==='candidate').count,0);
+ const other=newId();await db.query("INSERT INTO product_variants(id,product_id,sku,size_label) VALUES($1,$2,'P-G','G')",[other,p.id]);const otherStock=await inventory.create({codigo:'P-G',descripcion:'Otro',cantidad:3});
+ const next=await get();await db.query("INSERT INTO inventory_movements(inventory_id,codigo,kind,before_qty,after_qty,reason) VALUES($1,'P-M','adjustment',7,6,'Prueba')",[stock.id]);
+ await assert.rejects(reconcileSku({stockId:otherStock.id,variantId:other,actorId:admin,token:next.confirmationToken,confirmation:'CONFIRMAR'}),e=>e.status===409);assert.equal((await inventory.byId(otherStock.id)).variantId,null);
+});

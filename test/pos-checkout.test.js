@@ -1,0 +1,75 @@
+const test=require('node:test'),assert=require('node:assert/strict'),{randomBytes}=require('node:crypto');
+const {view,mutate}=require('../src/services/pos');
+const {signQuote,verifyQuote,checkout,lineKey}=require('../src/services/pos-checkout');
+const {newId}=require('../src/repositories/common');
+test('POS cotización firmada: propietario, carrito, revisión, precio y manipulación',async()=>{
+ process.env.SESSION_SECRET=randomBytes(48).toString('hex');
+ const user={id:'1'.repeat(24),role:'ventas'},stockId='2'.repeat(24),saved={owner:user.id,cartId:newId(),lines:[{id:stockId,qty:2}]};
+ const record={id:stockId,eligible:true,available:3,priceCents:12550,revision:7};
+ const report=await view(user,saved,'',{read:async()=>({cart:[record],results:[record]})});
+ const token=signQuote(user,saved,report);assert.ok(token);
+ assert.deepEqual(verifyQuote(user,token).lines,[{id:stockId,qty:2,revision:7,price:12550}]);
+ assert.throws(()=>verifyQuote({...user,id:'3'.repeat(24)},token),{status:400});
+ assert.throws(()=>verifyQuote(user,token.slice(0,-1)+(token.endsWith('0')?'1':'0')),{status:400});
+ assert.equal(signQuote(user,saved,{...report,blocked:1}),null);
+ assert.equal(signQuote(user,saved,{...report,items:[{...report.items[0],qty:3}]}),null);
+});
+test('POS PostgreSQL: venta de dos partidas, reservas, rollback real e idempotencia',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ process.env.SESSION_SECRET=randomBytes(48).toString('hex');
+ const db=await require('./helpers/postgres').setup(t);
+ const {images,inventory,orders,sales}=require('../src/repositories');
+ const {setOrderReservation}=require('../src/services/order-reservations');
+ const {cancelSale,editInventory}=require('../src/services/sales');
+ const {auditIntegrity}=require('../src/repositories/integrity');
+ const user={id:'1'.repeat(24),role:'ventas'};
+ await db.query("INSERT INTO users(id,name,puesto,email,password_hash,role) VALUES($1,'Test','CI','pos@example.test','test','ventas')",[user.id]);
+ const stocks=[];
+ for(const [n,price] of [[2,12550],[3,7500]]){
+  const code='POS-'+n;
+  await images.create({title:code,description:'Test',filename:'pos-'+n+'.png',path:'/uploads/pos-'+n+'.png',originalname:'pos.png',mimetype:'image/png',size:1});
+  stocks.push(await inventory.create({id:String(n).repeat(24),codigo:code,descripcion:'Test',cantidad:6,priceCents:price,costCents:1000}));
+ }
+ const [a,b]=stocks;
+ const order=await orders.create({Nombre:'A',Cliente:'CI',Pedido:'123',Fecha:'10/12/2026',Usuario:user.id});
+ await setOrderReservation({orderId:order.id,stockId:a.id,userId:user.id,amount:'2',revision:String(a.stockRevision)});
+ let saved=await mutate(user,null,{action:'add',stockId:a.id,amount:'4'});
+ saved=await mutate(user,saved,{action:'add',stockId:b.id,amount:'2'});
+ const snapshot=()=>Promise.all(stocks.map(s=>inventory.byId(s.id)));
+ const quote=async()=>signQuote(user,saved,await view(user,saved,''));
+ const first=await quote();assert.ok(first);
+ await assert.rejects(checkout(user,{...saved,cartId:newId()},first,{cash:'652'}),{status:409});
+ // Un precio/revisión posterior invalida todo el carrito, aunque el otro SKU siga válido.
+ const original=await inventory.byId(b.id);
+ await editInventory({stockId:b.id,code:b.codigo,description:'Test',amount:'6',revision:String(original.stockRevision),price:'80.00',userId:user.id});
+ const before=await snapshot();
+ await assert.rejects(checkout(user,saved,first,{cash:'652'}),{status:409});
+ assert.deepEqual(await snapshot(),before);assert.equal((await sales.all(user.id)).length,0);
+ const token=await quote();assert.ok(token);
+ const pay={cash:'300',card:'300',transfer:'100'};
+ await assert.rejects(checkout(user,saved,token,{cash:'1'}),{status:400});
+ assert.deepEqual(await snapshot(),before);
+ // Fallar al insertar la segunda venta tras haber escrito la primera y su movimiento.
+ await db.query("CREATE FUNCTION wesports.pos_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.inventory_id='"+b.id+"' THEN RAISE EXCEPTION 'Fallo sintetico POS'; END IF; RETURN NEW; END $$");
+ await db.query('CREATE TRIGGER pos_test_fail BEFORE INSERT ON sales FOR EACH ROW EXECUTE FUNCTION wesports.pos_test_fail()');
+ await assert.rejects(checkout(user,saved,token,pay),/Fallo sintetico POS/);
+ assert.deepEqual(await snapshot(),before);assert.equal((await sales.all(user.id)).length,0);
+ assert.equal((await db.query("SELECT count(*) AS n FROM inventory_movements WHERE kind='sale'")).rows[0].n,0);
+ assert.equal((await db.query('SELECT count(*) AS n FROM pos_receipts')).rows[0].n,0);
+ assert.equal((await db.query('SELECT count(*) AS n FROM pos_receipt_lines')).rows[0].n,0);
+ await db.query('DROP TRIGGER pos_test_fail ON sales');await db.query('DROP FUNCTION wesports.pos_test_fail()');
+ const results=await Promise.all([checkout(user,saved,token,pay),checkout(user,saved,token,pay)]);
+ assert.equal(results.filter(x=>!x.repeated).length,1);assert.equal(results[0].total,66200n);
+ const after=await snapshot();assert.equal(after[0].cantidad,2);assert.equal(after[0].reservedQty,2);assert.equal(after[0].availableQty,0);assert.equal(after[1].cantidad,4);
+ assert.equal((await sales.all(user.id)).length,2);
+ const receipt=await require('../src/repositories/pos-receipts').detail(saved.cartId,user.id);
+ assert.equal(receipt.total,66200);assert.equal(receipt.cash,30000);assert.equal(receipt.card,30000);assert.equal(receipt.transfer,10000);assert.equal(receipt.change,3800);assert.equal(receipt.lines.length,2);
+ await assert.rejects(checkout(user,null,token,{cash:'662'}),{status:409});
+ const movements=(await db.query("SELECT sale_id,reason FROM inventory_movements WHERE kind='sale' ORDER BY sale_id")).rows;
+ assert.equal(movements.length,2);assert.ok(movements.every(m=>m.reason==='Venta POS '+saved.cartId));
+ assert.equal((await checkout(user,null,token,pay)).repeated,true);
+ await assert.rejects(cancelSale({saleId:lineKey(saved.cartId,a.id),userId:user.id}),{status:409});
+ await assert.rejects(db.query("UPDATE sales SET price_cents=0 WHERE id=$1",[lineKey(saved.cartId,a.id)]),{code:'23514'});
+ assert.equal((await checkout(user,null,token,pay)).repeated,true);
+ assert.equal((await inventory.byId(a.id)).cantidad,2);
+ assert.equal((await auditIntegrity()).critical,0);
+});

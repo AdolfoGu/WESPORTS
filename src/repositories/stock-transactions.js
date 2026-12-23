@@ -1,0 +1,21 @@
+// Las consultas reciben el mismo cliente reservado por database.transaction.
+const db=require('../database');
+const {row}=require('./common');
+const {saleFields}=require('./sales');
+const lockRequest=(c,id)=>c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[id]);
+const previous=(c,id)=>row('SELECT '+saleFields+' FROM sales WHERE id=$1',[id],c);
+const stockIdentity=(c,id)=>row('SELECT codigo,variant_id FROM inventory WHERE id=$1',[id],c);
+const lockStock=(c,id)=>row('SELECT codigo,cantidad,reserved_qty,stock_revision,price_cents,cost_cents,variant_id,(SELECT p.title FROM product_variants v JOIN catalog p ON p.id=v.product_id WHERE v.id=inventory.variant_id) AS product_code,(SELECT size_label FROM product_variants WHERE id=inventory.variant_id) AS variant_size,(SELECT color_label FROM product_variants WHERE id=inventory.variant_id) AS variant_color FROM inventory WHERE id=$1 FOR UPDATE',[id],c);
+const subtract=(c,id,n)=>c.query('UPDATE inventory SET cantidad=cantidad-$2,stock_revision=stock_revision+1 WHERE id=$1',[id,n]);
+const insertSale=(c,requestId,n,code,date,userId,stockId,now,price,cost,productCode=null,size=null,color=null)=>row("INSERT INTO sales(id,cantidad,modelo,fecha,user_id,inventory_id,status,registered_at,price_cents,cost_cents,variant_product_code,variant_size,variant_color) VALUES($1,$2,$3,$4,$5,$6,'confirmed',$7,$8,$9,$10,$11,$12) RETURNING "+saleFields,[requestId,n,code,date,userId,stockId,now,price,cost,productCode,size,color],c);
+const lockSale=(c,id,userId)=>row('SELECT '+saleFields+' FROM sales WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,userId],c);
+const paidReceipt=(c,id)=>row('SELECT receipt_id FROM pos_receipt_lines WHERE sale_id=$1',[id],c);
+const lockReturnStock=(c,id)=>row('SELECT cantidad,stock_revision FROM inventory WHERE id=$1 FOR UPDATE',[id],c);
+const restore=(c,id,n)=>c.query('UPDATE inventory SET cantidad=cantidad+$2,stock_revision=stock_revision+1 WHERE id=$1',[id,n]);
+const markCancelled=(c,id,userId)=>row("UPDATE sales SET status='cancelled',cancelled_at=now(),cancelled_by=$2 WHERE id=$1 RETURNING "+saleFields,[id,userId],c);
+const lockEditStock=(c,id)=>row('SELECT codigo,cantidad,reserved_qty,stock_revision,min_stock,price_cents,cost_cents,variant_id FROM inventory WHERE id=$1 FOR UPDATE',[id],c);
+const lockUnassigned=(c,code)=>row('SELECT id,cantidad,reserved_qty,stock_revision,price_cents,cost_cents FROM inventory WHERE codigo=$1 AND variant_id IS NULL FOR UPDATE',[code],c);
+const linked=(c,id)=>row('SELECT id FROM sales WHERE inventory_id=$1 LIMIT 1',[id],c);
+const updateStock=(c,id,code,description,n,minStock,price,cost,reserved)=>c.query('UPDATE inventory SET codigo=$2,descripcion=$3,cantidad=$4,stock_revision=stock_revision+1,min_stock=$5,price_cents=$6,cost_cents=$7,reserved_qty=$8 WHERE id=$1',[id,code,description,n,minStock,price,cost,reserved]);
+const deleteStock=(id,c=db)=>c.query('DELETE FROM inventory WHERE id=$1',[id]);
+module.exports={lockRequest,previous,stockIdentity,lockStock,subtract,insertSale,lockSale,paidReceipt,lockReturnStock,restore,markCancelled,lockEditStock,lockUnassigned,linked,updateStock,deleteStock};

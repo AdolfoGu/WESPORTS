@@ -1,0 +1,66 @@
+# Nuevo entorno PostgreSQL; no reutiliza ningún volumen MongoDB.
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SESSION_SECRET: ${SESSION_SECRET:?Configura SESSION_SECRET}
+      PGHOST: postgres
+      PGDATABASE: wesports
+      PGUSER: wesports_app
+      PGPASSWORD: ${POSTGRES_APP_PASSWORD:?Configura POSTGRES_APP_PASSWORD}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:-}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+      ENABLE_UPLOADS: ${ENABLE_UPLOADS:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - pg_uploads:/usr/src/app/uploads
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: wesports_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?Configura POSTGRES_OWNER_PASSWORD}
+      POSTGRES_DB: wesports
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Configura POSTGRES_APP_PASSWORD}
+    volumes:
+      - pg17_data:/var/lib/postgresql/data
+      - ./db/001-initial.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/02-permissions.sh:ro
+      - ./db/002-sessions.sql:/docker-entrypoint-initdb.d/03-sessions.sql:ro
+      - ./db/003-rate-limits.sql:/docker-entrypoint-initdb.d/04-rate-limits.sql:ro
+      - ./db/004-inventory-sales.sql:/docker-entrypoint-initdb.d/05-inventory-sales.sql:ro
+      - ./db/005-product-metadata.sql:/docker-entrypoint-initdb.d/06-product-metadata.sql:ro
+      - ./db/006-classifications.sql:/docker-entrypoint-initdb.d/07-classifications.sql:ro
+      - ./db/007-product-variants.sql:/docker-entrypoint-initdb.d/08-product-variants.sql:ro
+      - ./db/008-variant-inventory.sql:/docker-entrypoint-initdb.d/09-variant-inventory.sql:ro
+      - ./db/009-product-gallery.sql:/docker-entrypoint-initdb.d/10-product-gallery.sql:ro
+      - ./db/010-product-lifecycle.sql:/docker-entrypoint-initdb.d/11-product-lifecycle.sql:ro
+      - ./db/011-stock-reservations.sql:/docker-entrypoint-initdb.d/12-stock-reservations.sql:ro
+      - ./db/012-order-reservations.sql:/docker-entrypoint-initdb.d/13-order-reservations.sql:ro
+      - ./db/013-order-item-allocations.sql:/docker-entrypoint-initdb.d/14-order-item-allocations.sql:ro
+      - ./db/014-order-ready.sql:/docker-entrypoint-initdb.d/15-order-ready.sql:ro
+      - ./db/015-pos-payments.sql:/docker-entrypoint-initdb.d/16-pos-payments.sql:ro
+      - ./db/016-pos-discounts.sql:/docker-entrypoint-initdb.d/17-pos-discounts.sql:ro
+      - ./db/017-pos-promotions.sql:/docker-entrypoint-initdb.d/18-pos-promotions.sql:ro
+      - ./db/018-pos-quantity-promotions.sql:/docker-entrypoint-initdb.d/19-pos-quantity-promotions.sql:ro
+      - ./db/019-pos-cash.sql:/docker-entrypoint-initdb.d/20-pos-cash.sql:ro
+      - ./db/020-pos-refunds.sql:/docker-entrypoint-initdb.d/21-pos-refunds.sql:ro
+      - ./db/021-pos-customers-credit.sql:/docker-entrypoint-initdb.d/22-pos-customers-credit.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL","PGPASSWORD=\"$$POSTGRES_APP_PASSWORD\" psql -h 127.0.0.1 -U wesports_app -d wesports -Atqc 'SELECT version FROM wesports.schema_version WHERE version=1' | grep -qx 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  pg17_data:
+  pg_uploads:

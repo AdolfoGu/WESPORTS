@@ -1,0 +1,50 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
+const id=n=>String(n).padStart(24,'0');
+const admin={id:id(1),role:'admin'},seller={id:id(2),role:'ventas'};
+const rule={name:'Temporada',scope:'all',target:null,bps:1000,priority:0,enabled:true,startsAt:1000,endsAt:2000};
+test('Administración de promociones rechaza roles no autorizados antes de tocar la base',async()=>{
+ const service=require('../src/services/pos-promotion-admin');
+ for(const user of [seller,{id:id(3),role:'almacen'},{id:id(4),role:'consulta'},null]){
+  await assert.rejects(service.list(user),{status:403});
+  await assert.rejects(service.history(user,id(1)),{status:403});
+  await assert.rejects(service.save(user,{rule}),{status:403});
+ }
+ await assert.rejects(service.save(admin,{rule:{...rule,bps:10001}}),{status:400});
+ await assert.rejects(service.save(admin,{id:id(10),expectedRevision:0,rule}),{status:400});
+});
+test('Migración candidata 16 a 17: conserva usuarios, revisiones auditables y conflictos',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t,{version:16});
+ for(const user of [admin,seller])await db.query('INSERT INTO users(id,name,puesto,email,password_hash,role) VALUES($1,$2,$2,$3,$4,$2)',[user.id,user.role,user.role+'@example.test','test']);
+ assert.equal(await require('../src/services/pos-promotion-admin').available(admin),false);
+ const before=(await db.query('SELECT * FROM users ORDER BY id')).rows;
+ const sql=await fs.readFile(path.join(__dirname,'../db/017-pos-promotions.sql'),'utf8');
+ await db.query(sql);await db.query(sql);
+ assert.equal((await db.query('SELECT max(version) AS version FROM schema_version')).rows[0].version,17);
+ assert.deepEqual((await db.query('SELECT * FROM users ORDER BY id')).rows,before);
+ const service=require('../src/services/pos-promotion-admin');
+ assert.equal(await service.available(admin),true);
+ assert.deepEqual(await service.list(admin),[]);
+ const category=(await db.query("INSERT INTO product_categories(name) VALUES('Ropa') RETURNING promotion_identity::text AS id")).rows[0].id;
+ assert.ok((await service.options(admin,'Ropa')).some(o=>o.scope==='category'&&o.id===category));
+ const categoryRule=await service.save(admin,{rule:{...rule,scope:'category',target:category}});
+ await db.query("UPDATE product_categories SET name='Ropa nueva' WHERE name='Ropa'");
+ assert.ok((await service.options(admin,'Ropa nueva')).some(o=>o.id===category));
+ await db.query("DELETE FROM product_categories WHERE name='Ropa nueva'");
+ await db.query("INSERT INTO product_categories(name) VALUES('Ropa')");
+ assert.ok(!(await service.options(admin,'Ropa')).some(o=>o.id===category));
+ await assert.rejects(service.save(admin,{id:categoryRule.id,expectedRevision:1,rule:{...rule,scope:'category',target:category}}),{status:409});
+ await service.save(admin,{id:categoryRule.id,expectedRevision:1,rule:{...rule,scope:'category',target:category,enabled:false}});
+ const first=await service.save(admin,{rule});
+ assert.equal(first.revision,1);assert.equal(first.actorId,admin.id);
+ const second=await service.save(admin,{id:first.id,expectedRevision:1,rule:{...rule,enabled:false}});
+ assert.equal(second.revision,2);
+ assert.equal((await service.list(admin)).find(r=>r.id===first.id).enabled,false);
+ assert.deepEqual((await service.history(admin,first.id)).map(r=>[r.revision,r.enabled]),[[2,false],[1,true]]);
+ await assert.rejects(service.save(admin,{id:first.id,expectedRevision:1,rule}),{status:409});
+ await assert.rejects(service.save(admin,{id:id(99),expectedRevision:1,rule}),{status:404});
+ const repo=require('../src/repositories/pos-promotions');
+ await assert.rejects(db.transaction(c=>repo.append(c,{...rule,id:first.id},3,seller.id)),{code:'42501'});
+ await assert.rejects(db.transaction(c=>repo.append(c,{...rule,id:first.id},4,admin.id)),{code:'23514'});
+ assert.equal((await service.history(admin,first.id)).length,2);
+});

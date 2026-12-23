@@ -1,0 +1,45 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs'),vm=require('node:vm'),ejs=require('ejs');
+const form=require('../src/services/pos-promotion-form');
+const body={name:'Oferta',percent:'20',priority:'5',enabled:'1',targetKey:'all',revision:'0',startsAt:'2026-12-23T10:00',endsAt:'2026-12-31T23:59'};
+test('Formulario tipado: conserva porcentaje y traduce parámetros de cantidad',()=>{
+ const percent=form.parseTyped(body).rule;
+ assert.deepEqual([percent.kind,percent.bps,percent.groupQty,percent.payQty],['percent',2000,null,null]);
+ const bundle=form.parseTyped({...body,kind:'bundle',groupQty:'3',payQty:'2',percent:undefined}).rule;
+ assert.deepEqual([bundle.kind,bundle.bps,bundle.groupQty,bundle.payQty],['bundle',10000,3,2]);assert.match(form.describe(bundle),/3x2/);
+ const nth=form.parseTyped({...body,kind:'nth',groupQty:'2',percent:'50'}).rule;
+ assert.deepEqual([nth.kind,nth.bps,nth.groupQty,nth.payQty],['nth',5000,2,null]);
+ const volume=form.parseTyped({...body,kind:'volume',groupQty:'5'}).rule;
+ assert.deepEqual([volume.kind,volume.bps,volume.groupQty,volume.payQty],['volume',2000,5,null]);
+ for(const extra of [{kind:'unknown'},{kind:['bundle']},{kind:'bundle',groupQty:'3',payQty:'3'},{kind:'bundle',groupQty:'1',payQty:'1'},{kind:'nth',groupQty:'1.5'},{kind:'volume',groupQty:'1001'},{kind:'volume',groupQty:'5',percent:'101'}])assert.throws(()=>form.parseTyped({...body,...extra}),{status:400});
+ assert.throws(()=>form.parseTyped(null),{status:400});
+});
+test('Vistas RC4.3: tipos, simulador, valores históricos y filtros',async()=>{
+ const id='a'.repeat(24);
+ const rule={...form.parseTyped({...body,kind:'bundle',groupQty:'3',payQty:'2'}).rule,id,revision:2,actorId:id,recordedAt:new Date()};
+ const render=(file,locals)=>ejs.renderFile(path.join(__dirname,'../src/views',file+'.ejs'),{user:{id,name:'Admin',role:'admin'},can:()=>true,csrfToken:'a'.repeat(64),signinMessage:[],signupMessage:[],successMessage:[],form,...locals});
+ const editor=await render('pos-promotion-editor',{ready:true,advanced:true,rule,revisions:[rule],q:'',selected:'all',options:[],action:'/pos/promociones/'+id});
+ assert.match(editor,/data-advanced="1"/);assert.match(editor,/value="bundle" selected/);assert.match(editor,/name="groupQty"[^>]*value="3"/);assert.match(editor,/name="payQty"[^>]*value="2"/);assert.match(editor,/Simulador de la regla/);assert.match(editor,/3x2/);
+ const preview=await render('pos-promotion-editor',{ready:true,advanced:false,rule:{...form.parseTyped(body).rule,id:null,revision:0},revisions:[],q:'',selected:'all',options:[],action:'/pos/promociones'});
+ assert.match(preview,/data-advanced="0"/);assert.match(preview,/sólo se guardan reglas porcentuales/);
+ const listing=await render('pos-promotions',{ready:true,advanced:true,filter:'all',kind:'bundle',counts:{all:1,active:1,scheduled:0,expired:0,inactive:0},records:[{...rule,state:'active'}]});
+ assert.match(listing,/id="promo-kind-filter"/);assert.match(listing,/3x2/);
+});
+test('Simulador: cálculos en centavos y bloqueo de guardado en esquema 17',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../src/public/js/wesports.js'),'utf8').split('// RC4.3: sólo demostración;')[1].split('// Impresión nativa del comprobante')[0];
+ assert.ok(source);
+ const control=value=>{const label={textContent:''},wrapper={hidden:false,querySelector:()=>label};return {value,closest:()=>wrapper};};
+ const fields={'#promo-kind':control('bundle'),'#promo-group':control('3'),'#promo-pay':control('2'),'#promo-percent':control('50'),'#promo-preview-price':control('500'),'#promo-preview-qty':control('6'),'[data-promo-save]':{},'#promo-preview-result':{}};
+ const handlers={};
+ const fake={dataset:{ready:'1',advanced:'0'},querySelector:key=>fields[key],addEventListener:(name,fn)=>{handlers[name]=fn;}};
+ vm.runInNewContext('// RC4.3: sólo demostración;'+source,{document:{querySelectorAll:()=>[fake]}});
+ const result=fields['#promo-preview-result'],save=fields['[data-promo-save]'];
+ assert.match(result.textContent,/Total: \$2000\.00 MXN/);assert.equal(save.disabled,true);
+ fields['#promo-kind'].value='nth';fields['#promo-group'].value='2';handlers.input();
+ assert.match(result.textContent,/Total: \$2250\.00 MXN/);assert.equal(save.disabled,true);
+ fields['#promo-kind'].value='volume';fields['#promo-group'].value='5';fields['#promo-percent'].value='20';handlers.input();
+ assert.match(result.textContent,/Total: \$2400\.00 MXN/);
+ fields['#promo-kind'].value='percent';handlers.input();assert.equal(save.disabled,false);
+ fake.dataset.advanced='1';fields['#promo-kind'].value='bundle';fields['#promo-group'].value='3';handlers.input();assert.equal(save.disabled,false);
+ fields['#promo-pay'].value='3';handlers.input();assert.match(result.textContent,/Revisa/);
+});

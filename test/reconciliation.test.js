@@ -1,0 +1,27 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+test('Plan SKU distingue candidatos, colisiones e historial, no cambia registros',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t),{images,inventory,newId}=require('../src/repositories'),{planReconciliation}=require('../src/repositories/reconciliation');
+ const product=async title=>images.create({title,description:'Modelo',filename:title+'.png',path:'/img/up/'+title+'.png',originalname:title+'.png',mimetype:'image/png',size:0});
+ const parent=await product('P'),archived=await product('ARCH');await product('COLLISION');
+ const variant=async(p,sku,size)=>{const id=newId();await db.query("INSERT INTO product_variants(id,product_id,sku,size_label) VALUES($1,$2,$3,$4)",[id,p.id,sku,size]);return id;};
+ const eligible=await variant(parent,'P-M','M');
+ await variant(parent,'P-G','G');await variant(parent,'P-H','H');await variant(parent,'P-CASE','XS');
+ await variant(parent,'COLLISION','XL');await variant(archived,'ARCH-M','M');
+ await images.setArchived(archived.id,true);
+ const add=code=>inventory.create({codigo:code,descripcion:'Histórico',cantidad:3});
+ const good=await add('P-M');await add('P-G');const bad=await add('P-H');await add('p-case');await add('ARCH-M');await add('COLLISION');
+ const user=newId();await db.query("INSERT INTO users(id,name,puesto,email,password_hash) VALUES($1,'Test','Test','test@example.test','test')",[user]);
+ await db.query("INSERT INTO sales(id,cantidad,modelo,fecha,user_id,status) VALUES($1,1,'P-G','2020-01-01',$2,'legacy')",[newId(),user]);
+ await db.query("INSERT INTO inventory_movements(inventory_id,codigo,kind,before_qty,after_qty,reason) VALUES($1,'P-H','adjustment',3,2,'Prueba')",[bad.id]);
+ const before=await inventory.all(),result=await planReconciliation();
+ assert.equal(result.mode,'preview_only');assert.equal(result.repairGate,'blocked_by_critical_findings');
+ const ready=result.skuReview.find(x=>x.status==='candidate'),blocked=result.skuReview.find(x=>x.status==='manual_review');
+ assert.equal(ready.count,1);assert.equal(ready.examples[0].stockId,good.id);assert.equal(ready.examples[0].variantId,eligible);
+ const byCode=Object.fromEntries(blocked.examples.map(x=>[x.code,x.blockers]));
+ assert.equal(blocked.count,5);assert.ok(byCode['P-G'].includes('sales_history'));assert.ok(byCode['P-H'].includes('stock_movement_mismatch'));
+ assert.ok(byCode['p-case'].includes('sku_case_mismatch'));assert.ok(byCode['ARCH-M'].includes('product_archived'));assert.ok(byCode.COLLISION.includes('model_code_collision'));
+ assert.ok(result.findings.every(x=>typeof x.recommendedAction==='string'));
+ assert.deepEqual(await inventory.all(),before);
+ await add('P');const next=await planReconciliation();assert.equal(next.skuReview.find(x=>x.status==='candidate').count,0);
+ assert.ok(next.skuReview.find(x=>x.status==='manual_review').examples.find(x=>x.code==='P-M').blockers.includes('unassigned_balance'));
+});

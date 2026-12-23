@@ -1,0 +1,47 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {randomBytes,createHash}=require('crypto'),{promisify}=require('util'),fs=require('fs/promises'),path=require('path');
+const enabled=process.env.WESPORTS_PG_TEST==='1';
+const {PostgresSessionStore,TTL}=require('../src/session-store');
+test('Migraciones aditivas de esquema v1 a v16 conservan los datos; v2 es repetible',{skip:!enabled,timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t,{version:1});
+ const id=randomBytes(12).toString('hex');
+ await db.query('INSERT INTO inventory(id,codigo,descripcion,cantidad) VALUES($1,$2,$3,5)',[id,'CI','Prueba']);
+ await assert.rejects(db(),/002-sessions/);
+ const sql=await fs.readFile(path.join(__dirname,'../db/002-sessions.sql'),'utf8');
+ await db.query(sql);await db.query(sql);
+ await db.query(await fs.readFile(path.join(__dirname,'../db/003-rate-limits.sql'),'utf8'));
+ await db.query(await fs.readFile(path.join(__dirname,'../db/004-inventory-sales.sql'),'utf8'));
+ await db.query(await fs.readFile(path.join(__dirname,'../db/005-product-metadata.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/006-classifications.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/007-product-variants.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/008-variant-inventory.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/009-product-gallery.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/010-product-lifecycle.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/011-stock-reservations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/012-order-reservations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/013-order-item-allocations.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/014-order-ready.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/015-pos-payments.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/016-pos-discounts.sql'),'utf8'));await db();
+ assert.equal((await db.query('SELECT cantidad FROM inventory WHERE id=$1',[id])).rows[0].cantidad,5);
+ assert.deepEqual((await db.query('SELECT version FROM schema_version ORDER BY version')).rows.map(r=>r.version),[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]);
+});
+test('Sesiones PostgreSQL: persistencia, caducidad, revocación y limpieza',{skip:!enabled,timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t);
+ const store=new PostgresSessionStore(),fresh=new PostgresSessionStore();
+ const get=promisify(store.get.bind(store)),set=promisify(store.set.bind(store)),destroy=promisify(store.destroy.bind(store)),touch=promisify(store.touch.bind(store));
+ const sid=randomBytes(32).toString('hex'),hash=createHash('sha256').update(sid).digest('hex');
+ const value={cookie:{expires:new Date(Date.now()+TTL)},passport:{user:'0123456789abcdef01234567'},csrfToken:'a'.repeat(64)};
+ await set(sid,value);
+ const row=(await db.query('SELECT sid_hash,data,expires_at FROM sessions WHERE sid_hash=$1',[hash])).rows[0];
+ assert.equal(row.sid_hash,hash);assert.notEqual(row.sid_hash,sid);
+ assert.equal(row.data.passport.user,value.passport.user);
+ const expiry=row.expires_at.getTime();
+ assert.deepEqual(await promisify(fresh.get.bind(fresh))(sid),JSON.parse(JSON.stringify(value)));
+ await touch(sid,{cookie:{expires:new Date(Date.now()+2*TTL)}});
+ await set(sid,{...value,cookie:{expires:new Date(Date.now()+2*TTL)}});
+ assert.equal((await db.query('SELECT expires_at FROM sessions WHERE sid_hash=$1',[hash])).rows[0].expires_at.getTime(),expiry);
+ await destroy(sid);assert.equal(await get(sid),null);
+ await assert.rejects(set(sid,value),/revocada/);
+ assert.deepEqual((await db.query('SELECT data,revoked FROM sessions WHERE sid_hash=$1',[hash])).rows[0],{data:{},revoked:true});
+ const expired=randomBytes(32).toString('hex'),expiredHash=createHash('sha256').update(expired).digest('hex');
+ await set(expired,value);await db.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE sid_hash=$1",[expiredHash]);
+ assert.equal(await get(expired),null);await assert.rejects(set(expired,value),/vencida/);
+ assert.equal(await store.prune(),1);assert.equal((await db.query('SELECT count(*) AS n FROM sessions WHERE sid_hash=$1',[hash])).rows[0].n,1);
+});
+test('El almacén no convierte una caída de PostgreSQL en una sesión válida',async()=>{
+ const failing={query:async()=>{throw Error('DB no disponible');}};
+ const store=new PostgresSessionStore({database:failing});
+ await assert.rejects(promisify(store.get.bind(store))('test'),/DB no disponible/);
+ await assert.rejects(promisify(store.set.bind(store))('test',{cookie:{expires:new Date(Date.now()+TTL)}}),/DB no disponible/);
+ await assert.rejects(promisify(store.destroy.bind(store))('test'),/DB no disponible/);
+});

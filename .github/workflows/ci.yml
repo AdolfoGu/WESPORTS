@@ -1,0 +1,135 @@
+name: Validación WeSports
+on:
+  pull_request:
+  push:
+    branches: [main, 'modernizacion/**']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WESPORTS_PG_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Iniciar PostgreSQL desechable
+        run: |
+          password=$(openssl rand -hex 32)
+          echo "::add-mask::$password"
+          echo "PG_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+          docker run -d --name wesports-pg-test -p 127.0.0.1:5432:5432 -e POSTGRES_USER=wesports_test -e POSTGRES_PASSWORD="$password" postgres:17
+          for i in $(seq 1 60); do
+            if docker exec wesports-pg-test pg_isready -h 127.0.0.1 -U wesports_test >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: npm ci --ignore-scripts
+      - run: find src test -name '*.js' -not -path 'src/public/*' -print0 | xargs -0 -n1 node --check
+      - run: npm test
+      - run: for f in scripts/backup.sh scripts/restore-isolated.sh scripts/backup-smoke.sh; do bash -n "$f" || exit 1; done
+      - run: node -e "const fs=require('fs'),ejs=require('ejs');for(const f of fs.readdirSync('src/views'))if(f.endsWith('.ejs'))ejs.compile(fs.readFileSync('src/views/'+f,'utf8'),{filename:f});"
+      - name: Retirar PostgreSQL de prueba
+        if: always()
+        run: docker rm -f wesports-pg-test || true
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --omit=dev --audit-level=high
+  compose:
+    # Playwright 1.56.1 soporta Ubuntu 24.04, no el runner 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      COMPOSE_PROJECT_NAME: wesports-pg-ci
+      ALLOW_SIGNUP: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Crear secretos efímeros
+        run: |
+          for key in SESSION_SECRET POSTGRES_OWNER_PASSWORD POSTGRES_APP_PASSWORD; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+      - name: Construir y arrancar Compose
+        run: docker compose up -d --build --wait --wait-timeout 180
+      - name: Comprobar aislamiento y permisos
+        run: |
+          id=$(docker compose ps -q postgres)
+          test -n "$id"
+          test "$(docker inspect --format '{{json .HostConfig.PortBindings}}' "$id")" = '{}' || test "$(docker inspect --format '{{json .HostConfig.PortBindings}}' "$id")" = 'null'
+          test "$(docker compose exec -T app id -u | tr -d '\r\n')" != 0
+          docker compose exec -T app node -e "const d=require('./src/database');d().then(async()=>{try{const r=await d.query('SELECT rolsuper,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=current_user');if(r.rows[0].rolsuper||r.rows[0].rolcreatedb||r.rows[0].rolcreaterole)throw Error('Permisos excesivos')}finally{await d.close()}}).catch(()=>process.exit(1))"
+      - name: Prueba HTTP real
+        run: node scripts/compose-smoke.js
+      - name: Transacciones con cuenta limitada
+        run: docker compose exec -T -e WESPORTS_CI_TRANSACTION=1 app node - < scripts/compose-transaction-smoke.js
+      - name: Pruebas reales en Chromium (dependencia sólo de CI)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/wesports-browser" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          "$RUNNER_TEMP/wesports-browser/node_modules/.bin/playwright" install chromium
+          NODE_PATH="$RUNNER_TEMP/wesports-browser/node_modules" node scripts/browser-smoke.js
+      - name: Validar estructura del Excel descargado
+        run: |
+          python3 - <<'PY'
+          import zipfile, xml.etree.ElementTree as ET
+          with zipfile.ZipFile('ui-screenshots/reports-example.xlsx') as f:
+              assert f.testzip() is None
+              for name in f.namelist():
+                  if name.endswith(('.xml','.rels')): ET.fromstring(f.read(name))
+              ns={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+              root=ET.fromstring(f.read('xl/workbook.xml'))
+              assert [s.attrib['name'] for s in root.findall('s:sheets/s:sheet',ns)]==['Resumen','Mensual','Por modelo','Ventas']
+              sheet=ET.fromstring(f.read('xl/worksheets/sheet4.xml'))
+              assert not sheet.findall('.//s:f',ns)
+              assert any(c.find('s:v',ns) is not None and c.find('s:v',ns).text=='125.50' for c in sheet.findall('.//s:c',ns))
+          print('XLSX: ZIP, XML, hojas y celdas numéricas correctas')
+          PY
+      - name: Respaldo y recuperación en proyecto aislado
+        run: bash scripts/backup-smoke.sh
+      - name: Capturas de interfaz sintética
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wesports-ui-screenshots
+          path: ui-screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Diagnóstico
+        if: failure()
+        run: docker compose ps
+      - name: Retirar sólo el laboratorio efímero
+        if: always()
+        run: docker compose down -v --remove-orphans
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: SAST local (sin enviar código ni métricas)
+        run: |
+          docker pull semgrep/semgrep:1.145.0
+          docker run --rm --network none -e SEMGREP_SEND_METRICS=off -v "$PWD:/src:ro" semgrep/semgrep:1.145.0 semgrep scan --config /src/security/semgrep.yml --metrics=off --disable-version-check --error --exclude public /src/src
+      - name: Secretos en el árbol activo (resultados redactados)
+        run: |
+          docker pull ghcr.io/gitleaks/gitleaks:v8.30.1
+          docker run --rm --network none -v "$PWD:/path:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /path --redact=100 --no-banner --gitleaks-ignore-path /path/.gitleaksignore

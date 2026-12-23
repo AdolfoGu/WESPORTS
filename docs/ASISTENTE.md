@@ -1,0 +1,17 @@
+# Asistente comercial v1.9.0
+
+## Alcance y uso
+Menú Asistente: selecciona tema o escribe una pregunta de hasta 240 caracteres. Temas: resumen, tendencias, pronóstico, reposición, anomalías e ingresos/rentabilidad. Clasificación local por patrones de lenguaje natural y plantillas de respuesta; no es un LLM, no tiene memoria conversacional ni entiende preguntas arbitrarias. No se conecta a OpenAI, Ollama ni otro proveedor; no se envían datos a terceros. La integración generativa y su evaluación quedan pendientes para una fase posterior explícita. No requiere API key, dependencias nuevas ni migración.
+
+## Método y límites
+Resumen: últimos 30 días naturales incluido hoy, mismos indicadores de dashboard; sólo se devuelven campos necesarios, sin clientes ni IDs de pedidos. Ventas propias para todos los roles, utilidad propia sólo admin. Tendencias: últimos 7 días completos vs 7 anteriores. Señal atípica: semana reciente vs promedio de cuatro semanas previas, mínimo 20 unidades históricas y 5 de diferencia, al menos duplicación o caída a mitad, y 35 días desde primera actividad observada. No establece causalidad ni fraude.
+
+Pronóstico: últimos 90 días completos en America/Mexico_City, ventas confirmadas por propietario, días sin ventas representados como cero observado. No equivale a demanda no satisfecha. Exige 42 días desde la primera actividad observada y 6 días activos; compara medias móviles 7/28 con error absoluto medio diario en 14 días de validación retrospectiva (cada punto usa sólo días anteriores), empate elige 28. Proyecta 7 días incluido hoy, redondea hacia arriba; error mostrado es descriptivo, no intervalo de confianza ni garantía. No valida con conjunto independiente, estacionalidad, promociones o faltantes; puede fallar especialmente con demanda intermitente. No automatizar compras.
+
+Reposición: hasta 30 modelos en alerta ordenados por existencias; muestra déficit respecto al mínimo o una unidad si agotado con mínimo cero. Pronóstico por modelo utiliza sólo ventas propias vinculadas al ID de inventario, no ventas de otros ni demanda global. No usa pronóstico para calcular automáticamente compras. Revisar plazos, pedidos y demanda global antes de decidir.
+
+## Seguridad
+GET muestra formulario, POST exige autenticación y CSRF. Límite distribuido 20 solicitudes por 5 minutos por usuario, además de límites globales. Consultas comerciales parametrizadas fijas y transacciones READ ONLY con statement_timeout de 5 segundos; el motor no recibe herramientas, intérprete, SQL generado, shell ni funciones de escritura. La cuenta de BD de la aplicación mantiene permisos comerciales históricos; READ ONLY sólo cubre las consultas de este módulo, no la sesión o rate limiting. Las preguntas no se persisten en una tabla ni se envían por URL; no almacenar contenido de preguntas en logs. Respuestas EJS escapadas. Bloqueo heurístico de instrucciones no es una defensa universal contra prompt injection; la verdadera separación es ausencia de ejecución y alcance del servidor. No exponer públicamente sin puertas de producción.
+
+## Pruebas
+Clasificación, datos insuficientes, backtest, precisión, alertas, límites temporales, aislamiento, roles, lectura SQL, regresión HTTP/CSRF/rate limiting y Chromium. Datos de laboratorio, no datos reales. Pendientes: medir rendimiento con cargas representativas, evaluar modelos sobre historial real y, si se autoriza, integración generativa local o externa con evaluación de seguridad independiente, consentimiento y minimización de datos.

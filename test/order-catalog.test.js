@@ -1,0 +1,25 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
+test('RC6 catálogo: selección de variantes reales, productos simples y pedidos sin stock',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t,{version:12}),{images,inventory,orders}=require('../src/repositories');
+ const catalog=require('../src/services/order-catalog'),{workspace}=require('../src/services/order-workspace'),{reserveItem}=require('../src/services/order-allocations');
+ const owner='1'.repeat(24),other='2'.repeat(24),actor={id:owner,role:'ventas'};
+ for(const uid of [owner,other])await db.query("INSERT INTO users(id,name,puesto,email,password_hash,role) VALUES($1,'Test','Test',$2,'test','ventas')",[uid,uid+'@example.test']);
+ await db.query(await fs.readFile(path.join(__dirname,'../db/013-order-item-allocations.sql'),'utf8'));
+ await db.query(await fs.readFile(path.join(__dirname,'../db/014-order-ready.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/015-pos-payments.sql'),'utf8'));await db.query(await fs.readFile(path.join(__dirname,'../db/016-pos-discounts.sql'),'utf8'));
+ const product=code=>images.create({title:code,description:'Test',filename:code+'.png',path:'/uploads/'+code+'.png',originalname:code+'.png',mimetype:'image/png',size:1});
+ const simple=await product('RC6-SIMPLE'),model=await product('RC6-MODEL');
+ const v=await require('../src/repositories/variants').change(model.id,{action:'create',sku:'RC6-SKU',color:'Rojo'});
+ const stock=await inventory.create({codigo:'RC6-SIMPLE',descripcion:'Test',cantidad:10});
+ const order=await orders.create({Nombre:'A',Cliente:'Test',Pedido:'608',Fecha:'10/12/2026',Usuario:owner});
+ const options=await catalog.search(actor,order.id,'RC6');assert.equal(options.length,2);assert.equal(options.find(x=>x.code==='RC6-SKU').available,'0');
+ await assert.rejects(catalog.search({id:other,role:'ventas'},order.id,'RC6'),{status:404});
+ const add=(p,variantId)=>catalog.add(actor,{orderId:order.id,productId:p.id,variantId,amount:'4'});
+ await assert.rejects(add(model,''),{status:409});await assert.rejects(add(simple,v.id),{status:409});
+ const a=await add(simple,''),b=await add(model,v.id);assert.equal(a.talla,'Sin talla');assert.equal(b.modelo,'RC6-SKU');
+ await assert.rejects(db.query("UPDATE product_variants SET color_label='Azul' WHERE id=$1",[v.id]),{code:'23514'});
+ let w=await workspace(actor,order.id);assert.equal(w.lines.find(l=>l.id===b.id).stockId,null);assert.equal(w.lines.find(l=>l.id===a.id).canReserve,true);
+ await reserveItem(actor,{orderId:order.id,itemId:a.id,stockId:stock.id,amount:'2',expectedAmount:'0',expectedHeld:'0',revision:String(stock.stockRevision)});
+ w=await workspace(actor,order.id);assert.equal(w.totals.assigned,'2');assert.equal(w.totals.pending,'6');
+ await assert.rejects(db.query("UPDATE order_items SET modelo='otro' WHERE id=$1",[a.id]),{code:'23514'});
+ await images.setArchived(model.id,true);assert.equal((await catalog.search(actor,order.id,'RC6')).length,1);await assert.rejects(add(model,v.id),{status:409});
+});

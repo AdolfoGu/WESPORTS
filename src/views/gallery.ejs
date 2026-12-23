@@ -1,0 +1,15 @@
+<%- include('partials/start',{title:'Imágenes del producto',section:'catalogo'}) %>
+<header class="page-head"><div><p class="eyebrow">Gestión de productos</p><h1>Imágenes del producto</h1><p><%= image.productName || image.title %> · <%= image.title %></p></div></header>
+<section class="panel form-panel">
+ <p class="muted">Hasta seis imágenes por producto (una principal y cinco adicionales). Cambiar la principal conserva la anterior en la galería.</p>
+ <div class="gallery-grid">
+  <article class="classification-item"><img src="<%= image.path %>" alt="Imagen principal"><strong>Imagen principal</strong><small>Se utiliza en catálogo e inventario.</small></article>
+  <% for(const [i,p] of gallery.entries()){ %><article class="classification-item"><img src="<%= p.path %>" alt="Imagen adicional <%= i+1 %>"><strong>Imagen adicional <%= i+1 %></strong>
+   <form method="post" action="/catalogo/galeria/<%= image._id %>/accion"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="operation" value="primary"><input type="hidden" name="imageId" value="<%= p.id %>"><button class="button secondary" type="submit"><%- include('partials/action-icon',{name:'star'}) %> Establecer como principal</button></form>
+   <form method="post" action="/catalogo/galeria/<%= image._id %>/accion"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="operation" value="delete"><input type="hidden" name="imageId" value="<%= p.id %>"><label class="classification-check"><input type="checkbox" name="confirm" value="yes" required> Confirmo eliminar imagen <%= i+1 %></label><button class="button danger" type="submit"><%- include('partials/action-icon',{name:'trash'}) %> Eliminar imagen</button></form>
+  </article><% } %>
+ </div>
+ <% if(gallery.length<5){ %><form method="post" action="/catalogo/galeria/<%= image._id %>" enctype="multipart/form-data"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><div class="field"><label for="gallery-image">Agregar imagen adicional</label><input id="gallery-image" name="image" type="file" accept="image/png,image/jpeg" required><small>PNG o JPEG, máximo 5 MiB.</small></div><button class="button" type="submit"><%- include('partials/action-icon',{name:'upload'}) %> Subir imagen</button></form><% }else{ %><p class="muted">Límite alcanzado. Retira una imagen para agregar otra.</p><% } %>
+ <div class="actions"><a class="button secondary" href="/catalogo"><%- include('partials/action-icon',{name:'back'}) %> Regresar</a></div>
+</section>
+<%- include('partials/end') %>

@@ -1,0 +1,26 @@
+const router=require('express').Router();
+const {auth,route}=require('../middleware/http');
+const {requirePermission:allowed}=require('../permissions');
+const controller=require('../controllers/catalog');
+const {csrf}=require('../security');
+const {acceptUpload,acceptBulkUpload}=require('../middleware/upload');
+
+router.get('/catalogo',auth,route(controller.list));
+router.get('/upimg',auth,allowed('catalog:write'),controller.uploadPage);
+router.post('/upimg',auth,allowed('catalog:write'),acceptUpload,csrf,route(controller.upload));
+router.get('/image/:id',auth,route(controller.detail));
+router.get('/editarcatalogo/:id',auth,allowed('catalog:write'),route(controller.editPage));
+router.post('/editarcatalogo/:id',auth,allowed('catalog:write'),route(controller.edit));
+router.post('/image/:id/delete',auth,allowed('catalog:write'),route(controller.remove));
+router.get('/catalogo/carga',auth,allowed('catalog:write'),controller.bulkPage);
+router.get('/catalogo/plantilla',auth,allowed('catalog:write'),controller.template);
+router.post('/catalogo/carga',auth,allowed('catalog:write'),acceptBulkUpload,csrf,route(controller.importProducts));
+router.get('/catalogo/clasificaciones',auth,allowed('catalog:write'),route(controller.classificationPage));
+router.post('/catalogo/clasificaciones',auth,allowed('catalog:write'),route(controller.classificationChange));
+router.get('/catalogo/variantes/:id',auth,allowed('catalog:write'),route(controller.variantPage));
+router.post('/catalogo/variantes/:id',auth,allowed('catalog:write'),route(controller.variantChange));
+router.get('/catalogo/galeria/:id',auth,allowed('catalog:write'),route(controller.galleryPage));
+router.post('/catalogo/galeria/:id',auth,allowed('catalog:write'),acceptUpload,csrf,route(controller.galleryUpload));
+router.post('/catalogo/galeria/:id/accion',auth,allowed('catalog:write'),route(controller.galleryChange));
+router.post('/catalogo/estado/:id',auth,allowed('catalog:write'),route(controller.lifecycle));
+module.exports=router;

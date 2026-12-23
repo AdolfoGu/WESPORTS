@@ -1,0 +1,6 @@
+<% if(history.pages>1){ const href=n=>path+'?'+new URLSearchParams({q:history.q,pagina:String(n)}); %>
+<nav class="catalog-pagination" aria-label="Paginación del historial">
+ <% if(history.page>1){ %><a class="button secondary" href="<%= href(history.page-1) %>">Anterior</a><% } %>
+ <span aria-current="page">Página <%= history.page %> de <%= history.pages %></span>
+ <% if(history.page<history.pages){ %><a class="button secondary" href="<%= href(history.page+1) %>">Siguiente</a><% } %>
+</nav><% } %>

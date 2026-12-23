@@ -1,0 +1,54 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
+const cash=require('../src/services/pos-cash'),{planFullRefund}=require('../src/services/pos-refund-plan'),credit=require('../src/services/pos-credit-plan');
+const {newId}=require('../src/repositories/common');
+const admin={id:'1'.repeat(24),role:'admin'},seller={id:'2'.repeat(24),role:'ventas'};
+test('Caja: importes exactos y rechazo de acceso sin permiso',async()=>{
+ assert.equal(cash.amount('100.25'),10025);
+ for(const v of ['-1','1e3','1.001','10000000',1])assert.throws(()=>cash.amount(v),{status:400});
+ await assert.rejects(cash.open({id:admin.id,role:'consulta'},'10'),{status:403});
+});
+test('Caja candidata 19: apertura, movimientos idempotentes y corte con diferencia',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t,{version:16});
+ for(const u of [admin,seller])await db.query('INSERT INTO users(id,name,puesto,email,password_hash,role) VALUES($1,$2,$2,$3,$4,$2)',[u.id,u.role,u.role+'@example.test','test']);
+ for(const name of ['017-pos-promotions.sql','018-pos-quantity-promotions.sql','019-pos-cash.sql','019-pos-cash.sql'])await db.query(await fs.readFile(path.join(__dirname,'../db',name),'utf8'));
+ const session=await cash.open(admin,'500');
+ await assert.rejects(cash.open(admin,'100'),{status:409});
+ const move={sessionId:session.id,requestId:newId(),kind:'deposit',value:'100',motive:'Fondo'};
+ assert.equal((await cash.move(admin,move)).repeated,false);
+ assert.equal((await cash.move(admin,move)).repeated,true);
+ await assert.rejects(cash.move(seller,move),{status:404});
+ await assert.rejects(cash.move(admin,{...move,requestId:newId(),kind:'withdrawal',value:'601'}),{status:409});
+ await cash.move(admin,{...move,requestId:newId(),kind:'withdrawal',value:'50'});
+ assert.equal((await cash.status(admin)).expected,55000);
+ await assert.rejects(cash.close(admin,{sessionId:session.id,counted:'549'}),{status:400});
+ const closed=await cash.close(admin,{sessionId:session.id,counted:'549',motive:'Diferencia de conteo'});
+ assert.equal(closed.expected_cents,55000);assert.equal(closed.counted_cents,54900);
+ assert.equal(await cash.status(admin),null);
+ assert.equal((await cash.move(admin,move)).repeated,true);
+ await assert.rejects(cash.move(admin,{...move,requestId:newId()}),{status:409});
+});
+test('Devolución integral: segmentos gratuitos, pago mixto y cambio original',()=>{
+ const stock=newId(),receipt={id:newId(),total:10000,cash:7000,card:4000,transfer:0,change:1000};
+ const lines=[{id:newId(),inventoryId:stock,status:'confirmed',qty:1,price:10000},{id:newId(),inventoryId:stock,status:'confirmed',qty:1,price:0}];
+ const p=planFullRefund(receipt,lines);
+ assert.equal(p.total,10000n);assert.equal(p.cash,6000);assert.equal(p.card,4000);
+ assert.deepEqual(p.stock,[{inventoryId:stock,qty:2}]);
+ assert.equal(p.lines[1].refundCents,0n);
+ for(const r of [{...receipt,refunded:true},{...receipt,total:1},{...receipt,change:8000}])assert.throws(()=>planFullRefund(r,lines),{status:409});
+ assert.throws(()=>planFullRefund(receipt,[lines[0],lines[0]]),{status:409});
+});
+test('Crédito: límite, abonos exactos, referencias y validación de cliente',()=>{
+ const account={id:newId(),enabled:true,limitCents:100000};
+ const charge={id:newId(),kind:'charge',amountCents:60000};
+ const payment={id:newId(),kind:'payment',amountCents:25000};
+ assert.equal(credit.propose(account,[],charge).balanceCents,60000);
+ assert.equal(credit.propose(account,[charge],payment).balanceCents,35000);
+ assert.equal(credit.propose(account,[charge],charge).repeated,true);
+ assert.throws(()=>credit.propose(account,[charge],{...charge,amountCents:1}),{status:409});
+ assert.throws(()=>credit.propose(account,[charge],{...charge,id:newId(),amountCents:50000}),{status:409});
+ assert.throws(()=>credit.propose(account,[charge],{...payment,amountCents:60001}),{status:409});
+ assert.throws(()=>credit.propose({...account,enabled:false},[],charge),{status:409});
+ assert.deepEqual(credit.customer({name:' Cliente ',email:'cliente@example.test'}),{name:'Cliente',phone:null,email:'cliente@example.test'});
+ assert.throws(()=>credit.customer({name:'X',email:'bad'}),{status:400});
+});

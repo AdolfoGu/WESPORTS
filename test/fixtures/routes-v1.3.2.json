@@ -1,0 +1,320 @@
+[
+  {
+    "method": "GET",
+    "path": "/",
+    "guards": [
+      "handler"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/signup",
+    "guards": [
+      "handler"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/signup",
+    "guards": [
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/index",
+    "guards": [
+      "passport"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/profile",
+    "guards": [
+      "auth",
+      "handler"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/editusuario/:id",
+    "guards": [
+      "auth",
+      "sameUser",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/editusuario/:id",
+    "guards": [
+      "auth",
+      "sameUser",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/deleteusuario/:id",
+    "guards": [
+      "auth",
+      "sameUser",
+      "handler"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/logout",
+    "guards": [
+      "handler"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/inventario",
+    "guards": [
+      "auth",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/agregarinventario",
+    "guards": [
+      "auth",
+      "allowed('inventory:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/addinventario",
+    "guards": [
+      "auth",
+      "allowed('inventory:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/editarinventario/:id",
+    "guards": [
+      "auth",
+      "allowed('inventory:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/editarinventario/:id",
+    "guards": [
+      "auth",
+      "allowed('inventory:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/eliminarinventario/:id",
+    "guards": [
+      "auth",
+      "allowed('inventory:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/venta/:id",
+    "guards": [
+      "auth",
+      "allowed('sales:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/registrarventas/:id",
+    "guards": [
+      "auth",
+      "allowed('sales:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/verventas",
+    "guards": [
+      "auth",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/eliminarventa/:id",
+    "guards": [
+      "auth",
+      "allowed('sales:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/dashboard",
+    "guards": [
+      "auth",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/add",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/edit/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/edit/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/delete/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/bitacora/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/ver/:id",
+    "guards": [
+      "auth",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/addplayera/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/editplayera/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/editplayera/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/deleteplayera/:id",
+    "guards": [
+      "auth",
+      "allowed('orders:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/catalogo",
+    "guards": [
+      "auth",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/upimg",
+    "guards": [
+      "auth",
+      "allowed('catalog:write')",
+      "handler"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/upimg",
+    "guards": [
+      "auth",
+      "allowed('catalog:write')",
+      "acceptUpload",
+      "csrf",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/image/:id",
+    "guards": [
+      "auth",
+      "route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/editarcatalogo/:id",
+    "guards": [
+      "auth",
+      "allowed('catalog:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/editarcatalogo/:id",
+    "guards": [
+      "auth",
+      "allowed('catalog:write')",
+      "route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/image/:id/delete",
+    "guards": [
+      "auth",
+      "allowed('catalog:write')",
+      "route"
+    ]
+  }
+]

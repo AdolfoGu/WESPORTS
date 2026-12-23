@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="color-scheme" content="light dark">
+ <title><%= title %> | WeSports</title>
+ <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+ <link rel="stylesheet" href="/css/wesports.css">
+ <script src="/js/wesports.js" defer></script>
+</head>
+<body class="<%= user ? 'workspace' : 'auth-page' %>">
+<a class="skip" href="#main">Saltar al contenido</a>
+<% if(user){ %>
+<aside class="sidebar" id="navigation">
+ <a class="brand" href="/catalogo"><span class="brand-mark">W</span><span>WeSports<small>Gestión comercial</small></span></a>
+ <nav aria-label="Navegación principal">
+  <span class="nav-label">OPERACIÓN</span>
+  <% const links=[['resumen','/resumen','Resumen comercial','chart'],['catalogo','/catalogo','Productos','grid'],['inventario','/inventario','Inventario','warehouse'],['pedidos','/dashboard','Pedidos / bitácora','list'],['ventas','/verventas','Ventas','sale'],['reportes','/reportes','Reportes','file'],['asistente','/asistente','Asistente','spark'],['perfil','/profile','Mi perfil','user']]; if(can('sales:write'))links.splice(4,0,['pos','/pos','Punto de venta','sale']); if(can('pos:discount'))links.splice(5,0,['promotions','/pos/promociones','Promociones','tag']); if(can('sales:write'))links.splice(5,0,['cash','/pos/caja','Caja','history']); if(can('pos:credit'))links.splice(6,0,['customers','/pos/clientes','Clientes y créditos','user']); for(const [key,href,label,icon] of links){ %>
+  <% if(key==='pos'||(key==='ventas'&&!can('sales:write'))){ %><span class="nav-label">VENTAS</span><% }else if(key==='reportes'){ %><span class="nav-label">ANÁLISIS Y CUENTA</span><% } %>
+  <a href="<%= href %>" class="nav-item <%= section===key?'active':'' %>" <% if(section===key){ %>aria-current="page"<% } %>><%- include('action-icon',{name:icon}) %><%= label %></a>
+  <% } %>
+ </nav>
+ <div class="sidebar-foot"><span class="avatar" aria-hidden="true"><%= user.name.slice(0,1).toUpperCase() %></span><div class="account"><strong><%= user.name %></strong><small><%= user.role %></small></div></div>
+ <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button logout" type="submit"><%- include('action-icon',{name:'logout'}) %> Cerrar sesión</button></form>
+</aside>
+<div class="workspace-main">
+<header class="topbar"><button class="button secondary menu-toggle" type="button" aria-controls="navigation" aria-expanded="false"><%- include('action-icon',{name:'menu'}) %> Menú</button><span class="topbar-label">WeSports / <%= title %></span><span class="active-role"><%= ({admin:"Administrador",almacen:"Almacén",ventas:"Ventas",consulta:"Consulta"})[user.role] %></span><button class="button secondary theme-toggle" type="button" aria-pressed="false"><%- include('action-icon',{name:'theme'}) %> <span data-theme-label>Cambiar tema</span></button></header>
+<main id="main" class="main" tabindex="-1">
+<% } else { %>
+<main id="main" class="auth-main" tabindex="-1"><div class="auth-brand"><span class="brand-mark">W</span><strong>WeSports</strong><button class="button secondary theme-toggle" type="button" aria-pressed="false"><%- include('action-icon',{name:'theme'}) %> <span data-theme-label>Cambiar tema</span></button></div>
+<% } %>
+<% const alerts=[[signinMessage,'error','No se pudo iniciar sesión'],[signupMessage,'warning','Revisa la información'],[typeof successMessage==='undefined'?[]:successMessage,'success','Operación completada'],[typeof operationError==='undefined'?[]:[operationError],'error','No se pudo completar la operación']];for(const [messages,kind,heading] of alerts){if(messages.length){ %>
+<div class="notice notice--<%= kind %>" data-notification-source="<%= kind %>" role="<%= kind==='success'?'status':'alert' %>"><span class="notice-icon" aria-hidden="true"><%= kind==='success'?'✓':kind==='warning'?'!':'×' %></span><div class="notice-content"><strong><%= heading %></strong><p><%= messages.join(' ') %></p></div><button class="notice-dismiss" type="button" aria-label="Cerrar notificación" data-dismiss-notice>×</button></div><% }} %>

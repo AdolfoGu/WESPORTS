@@ -1,0 +1,27 @@
+const router=require('express').Router();
+const {auth,route}=require('../middleware/http');
+const {requirePermission:allowed}=require('../permissions');
+const controller=require('../controllers/orders');
+
+router.get('/dashboard',auth,route(controller.list));
+router.post('/add',auth,allowed('orders:write'),route(controller.create));
+router.get('/edit/:id',auth,allowed('orders:write'),route(controller.editPage));
+router.post('/edit/:id',auth,allowed('orders:write'),route(controller.edit));
+router.post('/delete/:id',auth,allowed('orders:write'),route(controller.remove));
+router.get('/bitacora/:id',auth,allowed('orders:write'),route(controller.detailEditPage));
+router.get('/ver/:id',auth,route(controller.detailPage));
+router.post('/addplayera/:id',auth,allowed('orders:write'),route(controller.createItem));
+router.get('/editplayera/:id',auth,allowed('orders:write'),route(controller.editItemPage));
+router.post('/editplayera/:id',auth,allowed('orders:write'),route(controller.editItem));
+router.post('/deleteplayera/:id',auth,allowed('orders:write'),route(controller.removeItem));
+router.get('/pedidos/:id/reservas',auth,allowed('orders:write'),route(controller.reservationPage));
+router.post('/pedidos/:id/reservas',auth,allowed('orders:write'),route(controller.reservationChange));
+router.get('/pedidos/:id/gestion',auth,allowed('orders:write'),route(controller.workspacePage));
+router.post('/pedidos/:id/gestion/partidas',auth,allowed('orders:write'),route(controller.workspaceAdd));
+router.post('/pedidos/:id/gestion/partidas/:itemId/reserva',auth,allowed('orders:write'),route(controller.workspaceReserve));
+router.post('/pedidos/:id/gestion/estado',auth,allowed('orders:write'),route(controller.workspaceState));
+router.post('/pedidos/:id/gestion/partidas/:itemId/editar',auth,allowed('orders:write'),route(controller.workspaceEdit));
+router.post('/pedidos/:id/gestion/partidas/:itemId/eliminar',auth,allowed('orders:write'),route(controller.workspaceRemove));
+router.post('/pedidos/:id/gestion/conciliar',auth,allowed('orders:write'),route(controller.workspaceReconcile));
+router.post('/pedidos/:id/gestion/liberar-historico',auth,allowed('orders:write'),route(controller.workspaceRelease));
+module.exports=router;

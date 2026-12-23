@@ -1,0 +1,12 @@
+const router=require('express').Router();
+router.use(require('./auth'));
+router.use(require('./inventory'));
+router.use(require('./sales'));
+router.use(require('./orders'));
+router.use(require('./catalog'));
+router.use(require('./dashboard'));
+router.use(require('./movements'));
+router.use(require('./reports'));
+router.use(require('./assistant'));
+router.use(require('./pos'));
+module.exports=router;

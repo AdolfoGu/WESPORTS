@@ -1,0 +1,52 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {quantity,registerSale,cancelSale,editInventory,deleteInventory}=require('../src/services/sales');
+const {user,inventory,sales,newId}=require('../src/repositories');
+test('cantidades enteras y límites',()=>{
+ for(const value of ['-1','1.5','1e3','NaN','',' 1','9007199254740992',0,{},undefined])assert.throws(()=>quantity(value));
+ assert.throws(()=>quantity('0'));assert.equal(quantity('0',true),0);assert.equal(quantity('3'),3);
+});
+test('PostgreSQL: concurrencia, idempotencia, rollback y referencias', {skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t);
+ const owner=(await user.create({name:'Uno',puesto:'CI',email:'uno@example.test',password:'CI-password-123'})).id;
+ const other=(await user.create({name:'Dos',puesto:'CI',email:'dos@example.test',password:'CI-password-123'})).id;
+ const stock=await inventory.create({codigo:'TX-1',descripcion:'Prueba',cantidad:5});
+ const command=(amount,requestId=newId(),userId=owner)=>({stockId:stock.id,userId,requestId,amount});
+ const outcomes=await Promise.allSettled([registerSale(command('4')),registerSale(command('4',newId(),other))]);
+ assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(outcomes.filter(x=>x.status==='rejected')[0].reason.status,409);
+ assert.equal((await inventory.byId(stock.id)).cantidad,1);
+ const registered=outcomes.find(x=>x.status==='fulfilled').value.sale;
+ const cancels=await Promise.all([cancelSale({saleId:registered.id,userId:registered.Usuario}),cancelSale({saleId:registered.id,userId:registered.Usuario})]);
+ assert.equal(cancels.filter(x=>!x.repeated).length,1);
+ assert.equal((await inventory.byId(stock.id)).cantidad,5);
+ const req=command('2'),repeat=await Promise.all([registerSale(req),registerSale(req)]);
+ assert.equal(repeat.filter(x=>!x.repeated).length,1);assert.equal((await inventory.byId(stock.id)).cantidad,3);
+ await assert.rejects(registerSale({...req,amount:'1'}),e=>e.status===409);
+ await assert.rejects(cancelSale({saleId:req.requestId,userId:other}),e=>e.status===404);
+ // FK inválida provoca un error real después del descuento. Debe revertir ambos campos.
+ const before=await inventory.byId(stock.id);
+ await assert.rejects(registerSale(command('1',newId(),newId())),e=>e.code==='23503');
+ const after=await inventory.byId(stock.id);assert.equal(after.cantidad,before.cantidad);assert.equal(after.stockRevision,before.stockRevision);
+ assert.equal((await db.query('SELECT count(*) AS total FROM sales')).rows[0].total,2);
+ await assert.rejects(deleteInventory(stock.id),e=>e.status===409);
+ await assert.rejects(editInventory({stockId:stock.id,code:'OTRO',description:'Prueba',amount:'3',revision:String(after.stockRevision)}),e=>e.status===409);
+ await assert.rejects(editInventory({stockId:stock.id,code:stock.codigo,description:'Prueba',amount:'5',revision:'0'}),e=>e.status===409);
+ await editInventory({stockId:stock.id,code:stock.codigo,description:'Ajuste',amount:'0',revision:String(after.stockRevision)});
+ await cancelSale({saleId:req.requestId,userId:owner});assert.equal((await inventory.byId(stock.id)).cantidad,2);
+ const huge=await inventory.create({codigo:'TX-2',descripcion:'Límite',cantidad:1});
+ const s=await registerSale({stockId:huge.id,userId:owner,requestId:newId(),amount:'1'});
+ await editInventory({stockId:huge.id,code:huge.codigo,description:'Límite',amount:String(Number.MAX_SAFE_INTEGER),revision:'1'});
+ await assert.rejects(cancelSale({saleId:s.sale.id,userId:owner}),e=>e.status===409);
+ assert.equal((await sales.byOwner(s.sale.id,owner)).status,'confirmed');
+ assert.equal((await inventory.byId(huge.id)).cantidad,Number.MAX_SAFE_INTEGER);
+ const legacy=newId();await db.query("INSERT INTO sales(id,cantidad,modelo,fecha,user_id,status) VALUES($1,1,$2,'histórica',$3,'legacy')",[legacy,stock.codigo,owner]);
+ await assert.rejects(cancelSale({saleId:legacy,userId:owner}),e=>e.status===409);
+ const free=await inventory.create({codigo:'TX-3',descripcion:'Carrera',cantidad:1});
+ const race=await Promise.allSettled([deleteInventory(free.id),registerSale({stockId:free.id,userId:owner,requestId:newId(),amount:'1'})]);
+ assert.equal(race.filter(x=>x.status==='fulfilled').length,1);
+ const linked=await db.query('SELECT id FROM sales WHERE inventory_id=$1',[free.id]);
+ if(linked.rowCount)assert.ok(await inventory.byId(free.id));else assert.equal(await inventory.byId(free.id),null);
+ // Integridad de stock y claves únicas a nivel de base de datos.
+ await assert.rejects(db.query('UPDATE inventory SET cantidad=-1 WHERE id=$1',[stock.id]),e=>e.code==='23514');
+ await assert.rejects(inventory.create({codigo:stock.codigo,descripcion:'duplicado',cantidad:1}),e=>e.code==='23505');
+});

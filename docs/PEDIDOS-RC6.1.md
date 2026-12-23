@@ -1,0 +1,5 @@
+# RC6.1 — Diagnóstico de conciliación (laboratorio, no instalar)
+Primer bloque técnico independiente sobre RC5 candidata. No activa rutas, no altera esquema 12, no crea asignaciones ni cambia reservas. No es una entrega instalable de RC6.
+El diagnóstico por pedido exige orders:write y propietario; consulta en transacción repeatable read read only con límite de 5 segundos y hasta 500 partidas/reservas. Un candidato exige SKU exacto, talla verificable y partida única, con cantidad suficiente. Sin variante comprobable, sin partida, duplicados o exceso quedan pendientes. No interpreta CH/S ni infiere color o talla por descripción.
+Todos los apartados históricos permanecen sin asignar, incluso los candidatos, hasta confirmación transaccional explícita. El pendiente de partida no se reduce por apartados no conciliados. Los totales utilizan BigInt; ninguna escritura se ejecuta.
+Pendiente: validar CI, aceptar RC5 localmente y fijar modelo aditivo de asignaciones con integridad, conciliación explícita, migración, permisos de aplicación, respaldo/restore, UI unificada y pruebas. No fusionar esta rama antes de completar puertas técnicas.

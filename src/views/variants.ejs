@@ -1,0 +1,30 @@
+<%- include('partials/start',{title:'Variantes',section:'catalogo'}) %>
+<header class="page-head"><div><p class="eyebrow">Gestión de productos</p><h1>Variantes</h1><p><%= image.productName || image.title %> · <%= image.title %></p></div></header>
+<section class="panel form-panel classification-panel">
+ <p class="muted">Registra existencias por variante desde Inventario. Las existencias históricas permanecen sin asignar hasta transferirlas. El SKU identifica la variante; el código de barras es opcional (8 a 14 dígitos).</p>
+ <h2>Agregar variante</h2>
+ <form method="post" action="/catalogo/variantes/<%= image.id || image._id %>" class="variant-form">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="operation" value="create">
+  <%- include('partials/variant-fields',{prefix:'new-variant',variant:{}}) %>
+  <div class="actions"><button type="submit" class="button"><%- include('partials/action-icon',{name:'plus'}) %> Agregar variante</button></div>
+ </form>
+ <h2>Variantes registradas (<%= variants.length %>)</h2>
+ <% if(!variants.length){ %><p class="empty">Este modelo todavía no tiene variantes.</p><% } %>
+ <% for(const [i,v] of variants.entries()){ %>
+ <article class="classification-item">
+  <div class="classification-info"><strong><%= v.sku %></strong><span class="tag"><%= [v.size,v.color].filter(Boolean).join(' · ') || 'Sin atributos' %></span></div>
+  <% if(v.hasInventory){ %><p class="muted">Vinculada al inventario · edición y eliminación bloqueadas.</p><% }else{ %><details><summary><%- include('partials/action-icon',{name:'edit'}) %> Editar variante</summary>
+   <form method="post" action="/catalogo/variantes/<%= image.id || image._id %>" class="variant-form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="operation" value="edit"><input type="hidden" name="variantId" value="<%= v.id %>">
+    <%- include('partials/variant-fields',{prefix:'variant-'+i,variant:v}) %>
+    <button class="button secondary" type="submit"><%- include('partials/action-icon',{name:'check'}) %> Guardar variante</button>
+   </form>
+  </details>
+  <form method="post" action="/catalogo/variantes/<%= image.id || image._id %>" class="actions">
+   <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="operation" value="delete"><input type="hidden" name="variantId" value="<%= v.id %>">
+   <label class="classification-check"><input type="checkbox" name="confirm" value="yes" required> Confirmo eliminar <%= v.sku %></label><button class="button danger" type="submit"><%- include('partials/action-icon',{name:'trash'}) %> Eliminar variante</button>
+  </form><% } %>
+ </article><% } %>
+ <div class="actions"><a href="/catalogo" class="button secondary"><%- include('partials/action-icon',{name:'back'}) %> Regresar</a></div>
+</section>
+<%- include('partials/end') %>

@@ -1,0 +1,12 @@
+# Linux containers and cross-platform Git archives require predictable line endings.
+*.sh text eol=lf
+*.js text eol=lf
+*.cjs text eol=lf
+*.mjs text eol=lf
+*.sql text eol=lf
+*.ejs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Dockerfile text eol=lf

@@ -1,0 +1,30 @@
+<%- include('partials/start',{title:'Clasificaciones',section:'catalogo'}) %>
+<header class="page-head"><div><p class="eyebrow">Gestión de productos</p><h1>Clasificaciones</h1><p>Administra categorías y marcas sin modificar códigos de producto.</p></div></header>
+<section class="panel form-panel classification-panel">
+ <p class="muted">Los cambios de nombre actualizan todos los modelos asociados. Sólo se pueden eliminar clasificaciones sin productos vinculados.</p>
+ <% for(const [kind,label,entries] of [['category','Categorías',categories],['brand','Marcas',brands]]){ %>
+ <section class="classification-group" aria-labelledby="heading-<%= kind %>">
+ <h2 id="heading-<%= kind %>"><%= label %> <span class="tag"><%= entries.length %></span></h2>
+ <form method="post" action="/catalogo/clasificaciones" class="classification-create">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="kind" value="<%= kind %>"><input type="hidden" name="operation" value="create">
+  <div class="field"><label for="new-<%= kind %>"><%= kind==='category'?'Nueva categoría':'Nueva marca' %></label><input id="new-<%= kind %>" name="value" maxlength="100" required></div>
+  <button class="button" type="submit"><%- include('partials/action-icon',{name:'plus'}) %> Agregar <%= kind==='category'?'categoría':'marca' %></button>
+ </form>
+ <% if(!entries.length){ %><p class="empty">No hay registros todavía.</p><% } %>
+ <% for(const [index,item] of entries.entries()){ %>
+ <div class="classification-item">
+  <div class="classification-info"><strong><%= item.name %></strong><span class="tag"><%= item.used %> productos</span></div>
+  <form method="post" action="/catalogo/clasificaciones" class="classification-create">
+   <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="kind" value="<%= kind %>"><input type="hidden" name="operation" value="rename"><input type="hidden" name="original" value="<%= item.name %>">
+   <div class="field"><label for="edit-<%= kind %>-<%= index %>">Nuevo nombre de <%= item.name %></label><input id="edit-<%= kind %>-<%= index %>" name="value" value="<%= item.name %>" maxlength="100" required></div>
+   <button class="button secondary" type="submit"><%- include('partials/action-icon',{name:'check'}) %> Guardar nombre</button>
+  </form>
+  <% if(item.used===0){ %><form method="post" action="/catalogo/clasificaciones" class="actions">
+   <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="kind" value="<%= kind %>"><input type="hidden" name="operation" value="delete"><input type="hidden" name="original" value="<%= item.name %>">
+   <label class="classification-check"><input type="checkbox" name="confirm" value="yes" required> Confirmo eliminar <%= item.name %></label><button class="button danger" type="submit"><%- include('partials/action-icon',{name:'trash'}) %> Eliminar</button>
+  </form><% }else{ %><small>En uso · eliminación bloqueada</small><% } %>
+ </div><% } %>
+ </section><% } %>
+ <div class="actions"><a href="/catalogo" class="button secondary"><%- include('partials/action-icon',{name:'back'}) %> Regresar</a></div>
+</section>
+<%- include('partials/end') %>

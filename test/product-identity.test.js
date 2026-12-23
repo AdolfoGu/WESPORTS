@@ -1,0 +1,30 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+test('Identidad comercial serializa altas, protege referencias y conserva datos históricos',{skip:process.env.WESPORTS_PG_TEST!=='1',timeout:60000},async t=>{
+ const db=await require('./helpers/postgres').setup(t),{images,inventory,newId}=require('../src/repositories'),variants=require('../src/repositories/variants'),identity=require('../src/repositories/product-identity');
+ const data=(title,suffix=newId())=>({title,description:'Modelo',filename:suffix+'.png',path:'/img/up/'+suffix+'.png',originalname:suffix+'.png',mimetype:'image/png',size:0});
+ const add=title=>images.create(data(title));
+ const p=await add('P'),q=await add('Q');
+ await assert.rejects(add('p'),e=>e.status===409);
+ const variant=await variants.change(p.id,{action:'create',sku:'P-M',size:'M'});
+ await assert.rejects(add('p-m'),e=>e.status===409);
+ await assert.rejects(variants.change(q.id,{action:'create',sku:'P',size:'G'}),e=>e.status===409);
+ await assert.rejects(images.edit(q.id,'p-m','Nuevo'),e=>e.status===409);
+ const racing=await Promise.allSettled([add('RACE'),variants.change(p.id,{action:'create',sku:'race',size:'G'})]);
+ assert.equal(racing.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(racing.filter(x=>x.status==='rejected'&&x.reason.status===409).length,1);
+ const linked=await inventory.create({codigo:'P-M',descripcion:'Histórico',cantidad:3});
+ await assert.rejects(variants.change(p.id,{action:'delete',variantId:variant.id,confirm:'yes'}),e=>e.status===409);
+ assert.equal((await inventory.byId(linked.id)).cantidad,3);
+ const actor=newId();await db.query("INSERT INTO users(id,name,puesto,email,password_hash) VALUES($1,'Test','Test','test@example.test','test')",[actor]);
+ await db.query("INSERT INTO sales(id,cantidad,modelo,fecha,user_id,status) VALUES($1,1,'Q','2020-01-01',$2,'legacy')",[newId(),actor]);
+ await assert.rejects(images.edit(q.id,'Q-NEW','Nuevo'),e=>e.status===409);
+ await assert.rejects(images.remove(q.id),e=>e.status===409);
+ await images.edit(q.id,'Q','Descripción permitida');
+ await images.setArchived(p.id,true);
+ await assert.rejects(db.transaction(c=>identity.ensureOrderCode(c,'P-M')),e=>e.status===409);
+ await db.transaction(c=>identity.ensureOrderCode(c,'DESCONOCIDO'));
+ // A historical collision is deliberately injected directly, not through the normal writer.
+ const old=data('q');await db.query("INSERT INTO catalog(id,title,description,filename,path,originalname,mimetype,size) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",[newId(),old.title,old.description,old.filename,old.path,old.originalname,old.mimetype,old.size]);
+ await assert.rejects(db.transaction(c=>identity.ensureOrderCode(c,'Q')),e=>e.status===409);
+ assert.ok(await images.byTitle('q'));assert.ok(await images.byTitle('Q'));await images.edit(q.id,'Q','No reescribe colisión');
+});

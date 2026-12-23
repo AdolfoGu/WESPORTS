@@ -1,0 +1,15 @@
+<%- include('partials/start',{title:'Carga masiva',section:'catalogo'}) %>
+<header class="page-head"><div><p class="eyebrow">Gestión comercial</p><h1>Carga masiva</h1><p>Registra varios productos con una plantilla CSV.</p></div></header>
+<section class="panel form-panel">
+ <p>1. <a href="/catalogo/plantilla"><%- include('partials/action-icon',{name:'download'}) %> Descarga la plantilla CSV</a> y ábrela en Excel. Conserva los encabezados y guarda como CSV UTF-8.</p>
+ <p>2. Completa código, descripción y nombre del archivo de imagen. Nombre comercial, categoría y marca son opcionales. Si indicas una categoría o marca, regístrala previamente en Clasificaciones; no se distinguen mayúsculas de minúsculas.</p>
+ <p>3. Selecciona el CSV y sus imágenes JPEG/PNG. Cada imagen debe coincidir exactamente con la columna imagen (ejemplo: modelo01.png).</p>
+ <p class="muted">Hasta 10 productos por carga, 2 MiB por imagen y 64 KiB de CSV. Si algún registro es inválido o ya existe, no se guarda el lote.</p>
+ <form method="post" action="/catalogo/carga" enctype="multipart/form-data">
+ <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+ <div class="field"><label for="template">Plantilla completada (CSV)</label><input id="template" name="template" type="file" accept=".csv,text/csv" required></div>
+ <div class="field"><label for="images">Imágenes de los productos</label><input id="images" name="images" type="file" accept="image/jpeg,image/png" multiple required></div>
+ <div class="actions"><button class="button" type="submit"><%- include('partials/action-icon',{name:'upload'}) %> Importar productos</button><a class="button secondary" href="/catalogo"><%- include('partials/action-icon',{name:'back'}) %> Regresar</a></div>
+ </form>
+</section>
+<%- include('partials/end') %>

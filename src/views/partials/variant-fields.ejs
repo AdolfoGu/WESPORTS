@@ -1,0 +1,6 @@
+<div class="variant-fields">
+ <div class="field"><label for="<%= prefix %>-sku">SKU</label><input id="<%= prefix %>-sku" name="sku" maxlength="100" value="<%= variant.sku ?? '' %>" required></div>
+ <div class="field"><label for="<%= prefix %>-size">Talla (opcional)</label><input id="<%= prefix %>-size" name="size" maxlength="60" value="<%= variant.size ?? '' %>"></div>
+ <div class="field"><label for="<%= prefix %>-color">Color (opcional)</label><input id="<%= prefix %>-color" name="color" maxlength="60" value="<%= variant.color ?? '' %>"></div>
+ <div class="field"><label for="<%= prefix %>-barcode">Código de barras (opcional)</label><input id="<%= prefix %>-barcode" name="barcode" inputmode="numeric" maxlength="14" value="<%= variant.barcode ?? '' %>"></div>
+</div>
