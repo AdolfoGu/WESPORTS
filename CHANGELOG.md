@@ -1,5 +1,15 @@
 # Historial de versiones
 
+## v2.4.0 — WESPORTS Experience Edition
+
+- Sistema visual compartido, temas claro y oscuro y navegación agrupada.
+- POS con total accesible, salto al carrito y atajos F2, F4 y F8.
+- Formularios adaptables, alternativa para fotografías ausentes, mejoras de filtros y accesos desde el resumen.
+- Se conserva el esquema PostgreSQL 21, las reglas comerciales, los permisos y las dependencias de ejecución.
+- Distribución independiente de código fuente bajo MIT.
+- La auditoría de interfaz y sus límites se documentan en [WESPORTS EXPERIENCE](docs/WESPORTS-EXPERIENCE.md). Las pruebas con periféricos físicos y una auditoría integral de accesibilidad siguen fuera del alcance comprobado.
+
+
 ## v2.3.0 — Point of Sale (POS)
 - Terminal POS con búsqueda y escaneo por SKU/código de barras, carrito y registro transaccional e idempotente de ventas.
 - Pagos declarados en efectivo, tarjeta y transferencia; descuento manual autorizado, promociones porcentuales y por cantidad (NxM, cada N unidades y volumen), sin acumular reglas. Precios efectivos por segmento y conservación de costos.
