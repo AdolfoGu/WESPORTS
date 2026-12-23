@@ -1,4 +1,4 @@
-# Manual de usuario · WeSports 2.3.0
+# Manual de usuario · WESPORTS 2.4.0
 
 ## Primer acceso
 Seguir el README y la [guía de actualización POS](POS-RC9.md). Un operador habilita el registro temporalmente y asigna roles con la CLI. El rol consulta es inicial; puesto no otorga privilegios. Mantener contraseña de al menos 12 caracteres. Correo o contraseña incorrectos comparten el mismo mensaje. Si la sesión de acceso caduca, regresar al formulario. localhost:3000 y 127.0.0.1:3000 son los orígenes locales admitidos en la configuración Compose.
@@ -43,3 +43,7 @@ En Pedidos, pulsa Gestionar pedido. Agrega productos buscando un SKU, modelo, ta
 6. En Caja, registra entradas y retiros con motivo. Al cierre captura efectivo contado y justifica diferencias. Tarjeta y transferencia no suman al efectivo; los abonos en efectivo sí.
 7. Desde el comprobante propio, registra devolución integral sólo tras recibir todas las unidades y confirmar los importes reembolsados. Requiere caja abierta. Las unidades gratuitas también se restituyen. No hay devolución parcial.
 8. En Clientes y créditos (admin), administra tus clientes y su límite. En el POS selecciona cliente y monto a crédito; cobra el resto con los métodos de pago. Registra abonos por operación en Clientes. No hay intereses ni cargos automáticos. Una venta a crédito con abonos no admite devolución automática; requiere conciliación. Mantén los datos y respaldos bajo acceso autorizado.
+
+## Experience Edition
+
+En el POS, F2 enfoca la captura del código, F4 la búsqueda y F8 el campo de efectivo cuando está disponible. La barra de importe permite llegar al carrito y al pago; no confirma ventas. Los atajos no sustituyen la revisión de importes ni las confirmaciones existentes. Los controles también están disponibles mediante puntero y toque.
