@@ -1,21 +1,14 @@
-# Preparación para publicación pública
+# Distribución y publicación de WESPORTS
 
-**No cambiar visibilidad todavía.** Código público no significa servicio en producción.
+WESPORTS Experience Edition 2.4.0 se distribuye como código fuente independiente bajo MIT. Publicar el código no equivale a desplegar un servicio comercial en Internet.
 
-## Descripción propuesta de GitHub
-Plataforma de gestión comercial: catálogo, inventario, ventas, pedidos, reportes y analítica predictiva local con Node.js, PostgreSQL y Docker.
-
-Topics sugeridos: nodejs, express, postgresql, docker-compose, inventory-management, sales-management, analytics, ejs.
-
-## Puerta de publicación
-- Revisar el resultado de auditoría privada de historial, rotar credenciales históricas si existen, no publicar sus valores.
-- Revisar todos los refs, tags, PR, issues, comentarios, archivos binarios, artefactos y datos de autoría. El escáner de secretos no identifica todos los datos personales, derechos de autor ni credenciales.
-- Los PDF universitarios originales y recursos gráficos obsoletos se quitaron del árbol actual, pero siguen en commits anteriores y rama de respaldo. Borrar ramas no borra historial alcanzable desde main.
-- Confirmar autoría y permisos de colaboradores y recursos; elegir una licencia explícita. El campo ISC heredado de package.json no prueba autorización de todos los titulares. No declarar el proyecto open source sin licencia aprobada.
-- Recomendado: conservar este repositorio como archivo privado y crear otro público con una instantánea limpia de v2.0 revisada, sin historial, PR/artefactos ni configuración privada. No hacerlo hasta autorización del propietario.
-- Si se desea publicar el mismo repositorio con historial, requiere revisión y saneamiento independiente, incluyendo referencias y copias; no reescribir ni eliminar el historial unilateralmente.
-- No publicar instalaciones, datos, respaldos, secretos ni capturas comerciales reales. Revisar documentación y ejemplos de CI antes de compartir.
-- Configurar protección de rama, revisión de cambios, escaneo de secretos y política de reporte privado. La conexión usada para desarrollo no permite editar About/visibilidad ni borrar ramas; realizar cambios de metadata desde Settings/About con permisos del propietario.
+## Comprobaciones antes de cada Release
+- Verificar que el tag corresponde al commit revisado, que package.json y package-lock.json coinciden y que las pruebas locales e integración se han ejecutado sobre el contenido a distribuir.
+- Revisar archivos, recursos gráficos, derechos, metadatos, referencias Git, comentarios y artefactos. El escaneo de secretos no sustituye la revisión manual de privacidad.
+- Excluir instalaciones, datos personales, datos comerciales, credenciales, archivos .env, respaldos y capturas privadas. No copiar el historial de repositorios privados a la distribución.
+- Conservar el archivo LICENSE; las dependencias mantienen sus licencias.
+- Usar el código fuente ZIP o tar.gz generado por GitHub. No adjuntar volúmenes de Docker, bases ni imágenes de clientes.
+- Proteger main, revisar contribuciones y usar un canal privado para reportar vulnerabilidades (ver [SECURITY.md](../SECURITY.md)).
 
 ## Puerta distinta: operación pública
 TLS, proxy confiable, cookies Secure, secretos, límites, recuperación de cuenta, MFA, monitoreo, pruebas de carga y revisión de accesibilidad/seguridad integral siguen siendo necesarios. No desplegar directamente el Compose local en Internet. Revisar respaldo restaurable y autorización de datos antes de ponerlo en servicio.
