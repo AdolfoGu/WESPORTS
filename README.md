@@ -1,14 +1,19 @@
-# ProyectWESPORTS | 2.4.0
+# WESPORTS — Experience Edition
 
-**Point of Sale (POS) · gestión comercial local · PostgreSQL esquema 21**
+![Version](https://img.shields.io/badge/version-2.4.0-2563EB)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Node.js](https://img.shields.io/badge/Node.js-22-339933)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
+![Deployment](https://img.shields.io/badge/deployment-self--hosted-orange)
 
-Integra catálogo, inventario y pedidos de v2.2.0 con terminal POS, pagos, promociones por cantidad, caja, tickets, devoluciones integrales, clientes y crédito. La versión 2.3.0 se prepara a partir de RC9; la publicación queda sujeta a la validación del commit final.
+**Gestión comercial integral, punto de venta y analítica local.**
 
-[Manual de usuario](docs/USUARIO.md) · [Instalación y actualización POS](docs/POS-RC9.md) · [Validación local](docs/VALIDACION-LOCAL.md) · [Historial de versiones](CHANGELOG.md)
+WESPORTS reúne catálogo, inventario, pedidos, ventas, promociones, caja, clientes y crédito en una aplicación autohospedada. Experience Edition incorpora un sistema visual compartido, navegación reorganizada, temas claro y oscuro y mejoras de interacción en el POS.
 
-Plataforma de gestión comercial de catálogo, inventario, ventas y pedidos, con dashboard, reportes Excel/CSV/PDF y analítica predictiva local. Construida con Node.js, Express, EJS, PostgreSQL y Docker Compose.
+[Instalación](#instalación-local-de-v240) · [Manual de usuario](docs/USUARIO.md) · [Sistema de diseño](docs/WESPORTS-EXPERIENCE.md) · [Historial de versiones](CHANGELOG.md) · [Licencia MIT](LICENSE)
 
-**Validación:** pruebas locales con Docker/PostgreSQL, análisis de seguridad y laboratorio Chromium. GitHub Actions se conserva como alternativa; no se presenta un estado de CI no verificado.
+**Versión:** 2.4.0 · **Esquema PostgreSQL:** 21. No requiere migración desde una instalación con esquema 21. Distribución de código fuente, orientada a uso local; no es un servicio de nube ni una certificación de producción.
 
 ## Características
 
@@ -32,7 +37,7 @@ Plataforma de gestión comercial de catálogo, inventario, ventas y pedidos, con
 
 ## Historial de desarrollo (versiones anteriores)
 
-Las siguientes secciones describen entregas históricas, no instrucciones de migración para v2.3.0.
+Las siguientes secciones describen entregas históricas, no instrucciones de migración para v2.4.0.
 
 ### RC1 de v2.2.0 — Stock físico, reservado y disponible
 
@@ -82,9 +87,9 @@ Productos activos y archivados, filtro del catálogo, reactivación y protecció
 
 Búsqueda global en PostgreSQL, filtros por categoría, marca y estado, ordenamiento, paginación de 12/24/48 registros y vistas tarjetas/tabla. Las acciones conservan los permisos y modales existentes. Sin migración adicional (esquema 10). Ver [guía RC6](docs/PRODUCTOS-RC6.md).
 
-## Instalación local de v2.3.0
+## Instalación local de v2.4.0
 
-Requiere Docker y Docker Compose. Copiar .env.example a .env (archivo local, no subirlo). Generar tres secretos independientes (por ejemplo, repetir por separado el comando de Node.js para cada valor):
+Requiere Docker con contenedores Linux y Docker Compose. Clona este repositorio o extrae el código fuente de la Release. Desde su carpeta, copia `.env.example` a `.env` (archivo local, no subirlo). Generar tres secretos independientes (por ejemplo, repetir por separado el comando de Node.js para cada valor):
 
 ~~~sh
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
@@ -124,7 +129,7 @@ Límites de ventana fija a partir de la primera solicitud, compartidos entre pro
 
 No se confía en X-Forwarded-For. En redes compartidas o detrás de Docker/proxy los clientes pueden compartir IP; revisar los límites y configurar explícitamente proxies confiables antes de producción. El login ejecuta una comparación bcrypt aun si la cuenta no existe para reducir diferencias de tiempo observables (no garantiza tiempo constante). El límite por cuenta puede causar bloqueo temporal incluso por intentos de terceros; no equivale a bloqueo permanente ni sustituye MFA. Cambiar SESSION_SECRET invalida sesiones y reinicia la identidad de los contadores. No usar secretos diferentes entre instancias.
 
-CSP restringe scripts, estilos y fuentes a recursos locales; bloquea scripts y estilos inline, objetos, marcos y formularios externos. Las imágenes admiten recursos locales y data. HSTS se emite sólo para HTTPS detectado por Express; TLS y proxy de producción aún requieren configuración y validación. CI incluye SAST y escaneo de secretos del árbol activo. Un flujo privado separado examina las referencias Git accesibles sin publicar valores ni ubicaciones de hallazgos. No sustituye revisión manual de privacidad y derechos.
+CSP restringe scripts, estilos y fuentes a recursos locales; bloquea scripts y estilos inline, objetos, marcos y formularios externos. Las imágenes admiten recursos locales y data. HSTS se emite sólo para HTTPS detectado por Express; TLS y proxy de producción aún requieren configuración y validación. CI incluye SAST y escaneo de secretos del árbol activo. El flujo de auditoría de historial sólo se ejecuta en repositorios privados y no publica valores ni ubicaciones de hallazgos. No sustituye revisión manual de privacidad y derechos.
 
 ## Interfaz v1.5.0
 
@@ -221,13 +226,13 @@ Las pruebas de integración utilizan PostgreSQL local desechable de CI cuando WE
 
 La v2.0.0 incluye procedimientos offline de copia de datos y archivos, verificación y restauración en un proyecto Compose nuevo, sin restaurar sesiones ni contadores. Ver [guía de recuperación](docs/RESPALDO.md). Nunca usar un respaldo no confiable ni compartirlo públicamente.
 
-## Pendientes de liberación
+## Límites y recomendaciones operativas
 
 - Exportación, conciliación y restauración verificadas de datos históricos e imágenes, si existen.
 - TLS, configuración explícita de proxy, recuperación de cuenta, MFA y gestión de usuarios.
 - Auditoría visual, accesibilidad y pruebas de producción.
 - Validación de respaldo/recuperación con datos reales, rendimiento con cargas representativas y monitoreo.
-- Revisión de derechos, privacidad, licencia y exposición del historial antes de cambiar la visibilidad.
+- Mantener datos, secretos y respaldos fuera del repositorio.
 
 [Política de seguridad](SECURITY.md) · [Guía de contribución](CONTRIBUTING.md) · [Guía de publicación](docs/PUBLICACION.md).
 
@@ -256,3 +261,7 @@ RC7.3: protección de identidad comercial en operaciones normales de Productos, 
 RC2: Kardex individual por ID de inventario, con historial físico y reservas, filtros por tipo, paginación y saldos actuales. Consulta desde tabla o tarjetas mediante modal; conserva permiso inventory:write. Sin migración. Ver docs/INVENTARIO-RC2.md.
 
 RC3: valoración económica global de inventario en MXN, accesible desde el resumen de existencias con permiso inventory:write. Costos, venta potencial y margen comparable para saldo físico, reservado y disponible; cobertura de datos explícita. Sin migración ni cambios de saldos. Ver docs/INVENTARIO-RC3.md.
+
+## Licencia
+
+Código distribuido bajo la [licencia MIT](LICENSE). Las dependencias mantienen sus respectivas licencias.
