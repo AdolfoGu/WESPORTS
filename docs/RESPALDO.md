@@ -1,4 +1,36 @@
-# Respaldo y recuperación v2.1.0
+# Respaldo y recuperación · WESPORTS 2.4.0
+
+## Procedimiento vigente: esquema 21
+
+Los scripts de esta edición respaldan datos comerciales y fotografías; comprueban conteos, huellas de registros, archivos y sumas SHA-256. Incluyen las tablas de POS, promociones, caja, devoluciones, clientes y crédito. No incluyen sesiones ni contadores de solicitudes. No son respaldos automáticos ni cifrados.
+
+Antes de empezar, conserva el código y la configuración de la instalación, verifica espacio disponible, construye la imagen correspondiente y detén **todos** los escritores. Ejecuta desde la raíz con Bash, Docker Compose, coreutils y Python 3 disponible como python3. En Windows usa Git Bash.
+
+```bash
+mkdir -p backups
+docker compose -p wesports-pg stop app
+bash scripts/backup.sh wesports-pg backups/copia-001
+```
+
+Usa un directorio nuevo para cada copia. Si termina correctamente, comprueba los checksums y ensaya la restauración sin alterar el origen:
+
+```bash
+(cd backups/copia-001 && sha256sum -c SHA256SUMS)
+bash scripts/restore-isolated.sh wesports-restore-prueba backups/copia-001
+```
+
+El proyecto de restauración debe ser nuevo y comenzar con wesports-restore-. El script de 2.4.0 sólo acepta respaldos de esquema 21; levanta PostgreSQL aislado, verifica el manifiesto y ejecuta una auditoría comercial. No inicia el servidor HTTP del destino. Si falla, conserva los datos y no uses una copia incompleta. Cuando se haya verificado el respaldo, se puede reanudar la aplicación de origen:
+
+```bash
+docker compose -p wesports-pg up -d --wait app
+```
+
+Guarda los respaldos en almacenamiento privado y cifrado, con acceso limitado y retención definida. Incluyen datos personales, hashes de contraseñas e imágenes. Conserva los secretos de infraestructura por separado. No publiques copias, no restaures datos de procedencia desconocida y nunca elimines volúmenes de trabajo. Los checksums detectan corrupción accidental, no garantizan autenticidad. Para versiones de esquema anteriores, utiliza primero su código compatible, verifica una restauración aislada y después ensaya las migraciones pertinentes.
+
+## Referencia histórica de versiones anteriores
+
+Los siguientes procedimientos se conservan como referencia y **no sustituyen las instrucciones vigentes de esquema 21**.
+
 
 ## Antes de respaldar
 Utilizar Bash, Docker Compose, coreutils y Python 3. Ejecutar desde la raíz. Construir la imagen correspondiente al esquema del respaldo previamente, verificar espacio disponible y detener todos los escritores (app, tareas de importación, otros servicios y accesos administrativos). El procedimiento no es un snapshot distribuido para sistemas activos. El verificador comprueba conteos, correspondencia de imágenes, tamaños y hash SHA-256; no sustituye conciliación fila por fila. El dump completo de datos comerciales y el tar tienen checksums. No incluir credenciales de infraestructura en el respaldo.
