@@ -1,20 +1,17 @@
 <div align="center">
-
-# WESPORTS
-
-### Experience Edition
-
-**Gestión comercial integral, punto de venta y analítica local.**
-
-[![Release](https://img.shields.io/github/v/release/AdolfoGu/WESPORTS?label=release&color=2563EB)](https://github.com/AdolfoGu/WESPORTS/releases/tag/v2.4.0)
-[![License](https://img.shields.io/badge/license-MIT-16A34A)](LICENSE)
-![Node.js](https://img.shields.io/badge/Node.js-22-339933)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1)
-![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
-![Deployment](https://img.shields.io/badge/deployment-self--hosted-orange)
-
-[Descargar v2.4.0](https://github.com/AdolfoGu/WESPORTS/releases/tag/v2.4.0) · [Instalación](#instalación-rápida) · [Manual de usuario](docs/USUARIO.md) · [Documentación](#documentación)
-
+  <img src="src/public/favicon.svg" width="96" height="96" alt="WESPORTS">
+  <h1>WESPORTS</h1>
+  <p><strong>Experience Edition — Gestión comercial integral, punto de venta y analítica local.</strong></p>
+  <p>
+    <a href="https://github.com/AdolfoGu/WESPORTS/releases/latest"><img src="https://img.shields.io/github/v/release/AdolfoGu/WESPORTS?label=version&amp;color=2563EB" alt="Latest release"></a>
+    <img src="https://img.shields.io/badge/Node.js-22-339933" alt="Node.js">
+    <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1" alt="PostgreSQL">
+    <img src="https://img.shields.io/badge/Docker-Compose-2496ED" alt="Docker">
+    <img src="https://img.shields.io/badge/deployment-self--hosted-orange" alt="Self-hosted">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  </p>
+  <p><a href="https://github.com/AdolfoGu/WESPORTS/releases/latest"><img src="https://img.shields.io/badge/Descargar-%C3%BAltimo%20release-2563EB?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="Descargar último release"></a></p>
+  <p><a href="https://github.com/AdolfoGu/WESPORTS/releases">Releases</a> · <a href="#instalación-rápida">Instalación</a> · <a href="docs/USUARIO.md">Manual de usuario</a> · <a href="#documentación">Documentación</a> · <a href="SECURITY.md">Security</a></p>
 </div>
 
 ## ¿Qué es WESPORTS?
@@ -24,6 +21,10 @@ WESPORTS es una plataforma de código abierto y autohospedada que reúne las ope
 Está orientada a negocios que necesitan mantener sus datos bajo su propio control, con una interfaz en español y operación local sin servicios de nube obligatorios.
 
 **Versión:** 2.4.0 · **Base de datos:** PostgreSQL 17, esquema 21 · **Moneda de operación:** MXN.
+
+## Descarga
+
+Accede al [último release](https://github.com/AdolfoGu/WESPORTS/releases/latest) para consultar sus notas y descargar el archivo de código fuente (Source code) de GitHub, o utiliza Git siguiendo las instrucciones de instalación. WESPORTS se ejecuta con Docker Compose; no requiere un instalador independiente.
 
 ## Características principales
 
